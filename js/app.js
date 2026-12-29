@@ -52,7 +52,8 @@
     else if (activeModal.type === 'dnr-form') modalRoot.innerHTML = V.renderDnrModal();
     else if (activeModal.type === 'coaching-form') modalRoot.innerHTML = V.renderCoachingFormModal({ editItem: activeModal.editId ? S.getCoachingById(activeModal.editId) : null, initialData: activeModal.initialData || null });
     else if (activeModal.type === 'coaching-templates') modalRoot.innerHTML = V.renderCoachingTemplatesModal();
-    else if (activeModal.type === 'briefing') modalRoot.innerHTML = V.renderBriefingModal(activeModal.logIds, activeModal.index);
+    else if (activeModal.type === 'briefing') modalRoot.innerHTML = V.renderBriefingModal(activeModal.items, activeModal.index);
+    else if (activeModal.type === 'patch-notes') modalRoot.innerHTML = V.renderPatchNotesModal(activeModal.selectedVer || '3.1');
     else if (activeModal.type === 'switch-user') modalRoot.innerHTML = V.renderSwitchUserModal(activeModal.pinError || '');
     else if (activeModal.type === 'property-form') modalRoot.innerHTML = V.renderPropertyFormModal(activeModal.editId ? S.getPropertyById(activeModal.editId) : null);
     else if (activeModal.type === 'user-form') modalRoot.innerHTML = V.renderUserFormModal(activeModal.editId ? S.getUserById(activeModal.editId) : null, activeModal.errMsg || '');
@@ -217,7 +218,7 @@
       case 'room-to-wo': activeModal = { type: 'wo-form', init: { propertyId: target.getAttribute('data-prop'), room: target.getAttribute('data-room'), title: '' } }; renderOverlays(); break;
       case 'room-to-lf': { var rmNo = target.getAttribute('data-room'), rmProp = target.getAttribute('data-prop'); openNewLog({ propertyId: rmProp, room: rmNo, category: 'Lost & Found', severity: 'fyi', title: 'Lost & Found — Room ' + rmNo, body: 'Item found: \nLocation inside room: \nStored in: Front-desk safe\nFound by: ' + S.getActiveUser().name }); break; }
       case 'open-new-wo': activeModal = { type: 'wo-form', init: {} }; renderOverlays(); break;
-      case 'open-wo': activeDrawer = { type: 'wo', id: target.getAttribute('data-id') }; renderOverlays(); break;
+      case 'open-wo': { var woid = target.getAttribute('data-id'); S.markFeedItemSeen(woid); activeDrawer = { type: 'wo', id: woid }; renderAll(); break; }
       case 'open-edit-wo': { var ew = S.getWorkOrderById(target.getAttribute('data-id')); if (ew) { activeModal = { type: 'wo-form', init: { editId: ew.id, propertyId: ew.propertyId, room: ew.room, title: ew.title, priority: ew.priority, vendor: ew.vendor, cost: ew.cost, notes: ew.notes } }; renderOverlays(); } break; }
       case 'delete-wo': if (window.confirm('Delete this work order?')) { S.deleteWorkOrder(target.getAttribute('data-id')); activeDrawer = null; renderAll(); showToast('Work order deleted.'); } break;
       case 'open-add-room': activeModal = { type: 'room-form' }; renderOverlays(); break;
@@ -239,9 +240,38 @@
       case 'toggle-dnr-lifted': S.get().dnrShowLifted = !S.get().dnrShowLifted; S.save(); renderAll(); break;
       case 'toggle-dnr-active': S.toggleDnrActive(target.getAttribute('data-id')); renderAll(); showToast('DNR status updated.'); break;
       case 'delete-dnr': if (window.confirm('Permanently remove this guest from the DNR list?')) { S.deleteDnrEntry(target.getAttribute('data-id')); renderAll(); showToast('DNR entry removed.'); } break;
-      case 'open-briefing': { var ids = S.getCatchUpLogs().map(function (l) { return l.id; }); if (!ids.length) { showToast('Already caught up.'); break; } activeModal = { type: 'briefing', logIds: ids, index: 0 }; renderOverlays(); break; }
-      case 'briefing-next': S.markAsRead(target.getAttribute('data-id')); activeModal.index++; renderAll(); break;
+      case 'open-briefing': { var items = S.getCatchUpItems().map(function (it) { return { type: it.type, id: it.id }; }); if (!items.length) { showToast('Already caught up.'); break; } activeModal = { type: 'briefing', items: items, index: 0 }; renderOverlays(); break; }
+      case 'briefing-next': {
+        var btype = target.getAttribute('data-type') || 'log', bnid = target.getAttribute('data-id');
+        if (btype === 'log') S.markAsRead(bnid); else S.markFeedItemSeen(bnid);
+        activeModal.index++; renderAll(); break;
+      }
       case 'briefing-open-full': { var bid = target.getAttribute('data-id'); activeModal = null; openLogAutoRead(bid); break; }
+      case 'briefing-open-wo': {
+        var bwid = target.getAttribute('data-id');
+        S.markFeedItemSeen(bwid);
+        activeModal = null;
+        if (S.userHasModule('maintenance', S.getActiveUser())) S.setModule('maintenance');
+        activeDrawer = { type: 'wo', id: bwid };
+        renderAll(); break;
+      }
+      case 'open-patch-notes': e.stopPropagation(); activeModal = { type: 'patch-notes', selectedVer: '3.1' }; renderOverlays(); break;
+      case 'select-patch': if (activeModal && activeModal.type === 'patch-notes') { activeModal.selectedVer = target.getAttribute('data-ver'); renderOverlays(); } break;
+      case 'open-user-access': S.get().selectedAccessUserId = target.getAttribute('data-id'); S.setModule('manager'); S.setManagerTab('access'); S.save(); renderAll(); break;
+      case 'select-access-user': S.get().selectedAccessUserId = target.getAttribute('data-id'); S.save(); renderAll(); break;
+      case 'toggle-user-access': {
+        var tau = target.getAttribute('data-user-id'), tag = target.getAttribute('data-group'), tak = target.getAttribute('data-key');
+        var tr = S.toggleUserAccess(tau, tag, tak);
+        if (!tr.ok) showToast(tr.error);
+        else { renderAll(); showToast('Permissions updated.', 'success'); }
+        break;
+      }
+      case 'apply-access-preset': {
+        var prRes = S.applyUserAccessPreset(target.getAttribute('data-user-id'), target.getAttribute('data-preset'));
+        if (!prRes.ok) showToast(prRes.error);
+        else { renderAll(); showToast('Preset applied.', 'success'); }
+        break;
+      }
       case 'open-switch-user': activeModal = { type: 'switch-user', pinError: '' }; renderOverlays(); break;
       case 'open-coaching': activeDrawer = { type: 'coaching', id: target.getAttribute('data-id') }; renderOverlays(); break;
       case 'open-new-coaching': activeModal = { type: 'coaching-form', editId: null, initialData: { propertyId: S.get().properties[0].id } }; renderOverlays(); break;
