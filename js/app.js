@@ -1,4 +1,4 @@
-/* ShiftFeed 3.0 — Application Controller */
+/* ShiftFeed 3.1 — Application Controller */
 (function () {
   var S = window.ShiftFeedState;
   var D = window.ShiftFeedData;
@@ -26,7 +26,7 @@
     setTimeout(function () {
       el.style.opacity = '0'; el.style.transition = 'opacity 0.2s ease';
       setTimeout(function () { if (el.parentNode) el.parentNode.removeChild(el); }, 220);
-    }, 2800);
+    }, 3000);
   }
 
   function renderAll() {
@@ -38,6 +38,7 @@
   function renderOverlays() {
     if (!activeDrawer) drawerRoot.innerHTML = '';
     else if (activeDrawer.type === 'log') drawerRoot.innerHTML = V.renderLogDrawer(activeDrawer.id);
+    else if (activeDrawer.type === 'wo') drawerRoot.innerHTML = V.renderWorkOrderDrawer(activeDrawer.id);
     else if (activeDrawer.type === 'coaching') drawerRoot.innerHTML = V.renderCoachingDrawer(activeDrawer.id);
     else if (activeDrawer.type === 'contacts') drawerRoot.innerHTML = V.renderContactsDrawer();
 
@@ -46,6 +47,9 @@
     else if (activeModal.type === 'shift-assign') modalRoot.innerHTML = V.renderShiftAssignModal(activeModal.propId, activeModal.shiftKey, activeModal.dayIdx);
     else if (activeModal.type === 'wo-form') modalRoot.innerHTML = V.renderWorkOrderModal(activeModal.init || {});
     else if (activeModal.type === 'room-form') modalRoot.innerHTML = V.renderAddRoomModal();
+    else if (activeModal.type === 'edit-room') modalRoot.innerHTML = V.renderEditRoomModal(S.getRoomById(activeModal.id));
+    else if (activeModal.type === 'supply-form') modalRoot.innerHTML = V.renderSupplyRequestModal();
+    else if (activeModal.type === 'dnr-form') modalRoot.innerHTML = V.renderDnrModal();
     else if (activeModal.type === 'coaching-form') modalRoot.innerHTML = V.renderCoachingFormModal({ editItem: activeModal.editId ? S.getCoachingById(activeModal.editId) : null, initialData: activeModal.initialData || null });
     else if (activeModal.type === 'coaching-templates') modalRoot.innerHTML = V.renderCoachingTemplatesModal();
     else if (activeModal.type === 'briefing') modalRoot.innerHTML = V.renderBriefingModal(activeModal.logIds, activeModal.index);
@@ -62,6 +66,37 @@
     var logs = S.getFilteredLogs();
     slot.innerHTML = V.renderFeedInner(logs);
     if (sum) sum.innerHTML = V.renderFeedSummary(logs);
+  }
+
+  function handleRoomStatusResult(res) {
+    if (!res || !res.room) return;
+    if (res.wasRushReady) {
+      showToast('Room ' + res.room.number + ' is CLEAN — Rush alert sent to Front Desk!', 'success');
+    } else if (res.becameOoo) {
+      if (window.confirm('Room ' + res.room.number + ' marked Out of Order. Open a Maintenance Work Order for it now?')) {
+        activeModal = { type: 'wo-form', init: { propertyId: res.room.propertyId, room: res.room.number, priority: 'High', title: '' } };
+      } else {
+        showToast('Room ' + res.room.number + ' marked Out of Order.');
+      }
+    } else {
+      showToast('Room ' + res.room.number + ' updated to ' + (D.housekeepingStatuses[res.room.status] || {}).label + '.', 'success');
+    }
+    renderAll();
+  }
+
+  function handleWorkOrderStatusResult(res) {
+    if (!res || !res.wo) return;
+    if (res.matchingOooRoom) {
+      if (window.confirm('Work order completed! Flip Room ' + res.matchingOooRoom.number + ' from Out of Order back to Dirty for Housekeeping?')) {
+        S.setRoomStatus(res.matchingOooRoom.id, 'dirty');
+        showToast('Ticket completed & Room ' + res.matchingOooRoom.number + ' flipped to Dirty.', 'success');
+      } else {
+        showToast('Work order marked completed.', 'success');
+      }
+    } else {
+      showToast('Work order status updated.', 'success');
+    }
+    renderAll();
   }
 
   function stopVoice() {
@@ -139,14 +174,14 @@
   }
 
   function openPrint(html) {
-    var win = window.open('', '_blank', 'width=880,height=720');
+    var win = window.open('', '_blank', 'width=940,height=740');
     if (!win) { showToast('Allow pop-ups to print.'); return; }
     win.document.open(); win.document.write(html); win.document.close();
   }
 
   function handlePin(pin) {
     var u = S.findUserByPin(pin);
-    if (!u) { activeModal = { type: 'switch-user', pinError: 'PIN not found. Try 0000 (Tanna), 1234 (cousin), or 1111/4444/5555.' }; renderOverlays(); return; }
+    if (!u) { activeModal = { type: 'switch-user', pinError: 'PIN not found. Try 0000, 1234, 1111, 6666, 7777, 8888, or 9999.' }; renderOverlays(); return; }
     S.setUser(u.id); activeDrawer = null; activeModal = null; sidebarOpen = false; renderAll();
     showToast('Signed in as ' + u.name + ' (' + u.role + ')');
   }
@@ -165,24 +200,45 @@
       case 'switch-module': S.setModule(target.getAttribute('data-module')); sidebarOpen = false; renderAll(); break;
       case 'switch-comm-tab': S.setModule('communications'); S.setCommTab(target.getAttribute('data-tab')); sidebarOpen = false; renderAll(); break;
       case 'switch-mgr-tab': S.setManagerTab(target.getAttribute('data-tab')); renderAll(); break;
-      case 'select-book-day': S.setBookKey(target.getAttribute('data-key')); renderAll(); break;
+      case 'select-book-day': S.get().bookSearch = ''; S.setBookKey(target.getAttribute('data-key')); renderAll(); break;
+      case 'clear-book-search': S.get().bookSearch = ''; S.save(); renderAll(); break;
+      case 'toggle-checklist-panel': S.get().checklistOpen = !S.get().checklistOpen; S.save(); renderAll(); break;
+      case 'toggle-checklist-item': S.toggleChecklistItem(Number(target.getAttribute('data-idx'))); renderAll(); break;
+      case 'dismiss-rush-alert': S.dismissRushAlert(target.getAttribute('data-id')); renderAll(); break;
       case 'toggle-theme': S.setTheme(S.get().theme === 'dark' ? 'light' : 'dark'); renderAll(); break;
       case 'toggle-more-filters': S.get().moreFiltersOpen = !S.get().moreFiltersOpen; S.save(); renderAll(); break;
       case 'open-contacts': activeDrawer = { type: 'contacts' }; renderOverlays(); break;
       case 'open-new-log': openNewLog(null); break;
       case 'open-new-reminder': { var t = new Date(); t.setDate(t.getDate() + 1); openNewLog({ severity: 'followup', reminderDate: t.getFullYear() + '-' + String(t.getMonth() + 1).padStart(2, '0') + '-' + String(t.getDate()).padStart(2, '0'), category: 'VIP / Special Request' }); break; }
       case 'open-new-log-room': openNewLog({ room: target.getAttribute('data-room'), propertyId: target.getAttribute('data-prop'), severity: 'followup', category: 'Maintenance' }); break;
-      case 'open-edit-log': { var el = S.getLogById(target.getAttribute('data-id')); if (el) { activeModal = { type: 'log-form', editId: el.id, attachments: (el.attachments || []).slice() }; renderOverlays(); } break; }
+      case 'open-edit-log': { var el = S.getLogById(target.getAttribute('data-id')); if (el && S.canEditLog(el)) { activeModal = { type: 'log-form', editId: el.id, attachments: (el.attachments || []).slice() }; renderOverlays(); } else showToast('Only the author, Owner, or Admin can edit.'); break; }
       case 'open-log': openLogAutoRead(target.getAttribute('data-id')); break;
       case 'log-to-wo': { var lg = S.getLogById(target.getAttribute('data-id')); if (lg) { activeModal = { type: 'wo-form', init: { propertyId: lg.propertyId, room: lg.room, title: lg.title, notes: lg.body } }; renderOverlays(); } break; }
       case 'room-to-wo': activeModal = { type: 'wo-form', init: { propertyId: target.getAttribute('data-prop'), room: target.getAttribute('data-room'), title: '' } }; renderOverlays(); break;
+      case 'room-to-lf': { var rmNo = target.getAttribute('data-room'), rmProp = target.getAttribute('data-prop'); openNewLog({ propertyId: rmProp, room: rmNo, category: 'Lost & Found', severity: 'fyi', title: 'Lost & Found — Room ' + rmNo, body: 'Item found: \nLocation inside room: \nStored in: Front-desk safe\nFound by: ' + S.getActiveUser().name }); break; }
       case 'open-new-wo': activeModal = { type: 'wo-form', init: {} }; renderOverlays(); break;
+      case 'open-wo': activeDrawer = { type: 'wo', id: target.getAttribute('data-id') }; renderOverlays(); break;
+      case 'open-edit-wo': { var ew = S.getWorkOrderById(target.getAttribute('data-id')); if (ew) { activeModal = { type: 'wo-form', init: { editId: ew.id, propertyId: ew.propertyId, room: ew.room, title: ew.title, priority: ew.priority, vendor: ew.vendor, cost: ew.cost, notes: ew.notes } }; renderOverlays(); } break; }
+      case 'delete-wo': if (window.confirm('Delete this work order?')) { S.deleteWorkOrder(target.getAttribute('data-id')); activeDrawer = null; renderAll(); showToast('Work order deleted.'); } break;
       case 'open-add-room': activeModal = { type: 'room-form' }; renderOverlays(); break;
+      case 'open-edit-room': activeModal = { type: 'edit-room', id: target.getAttribute('data-id') }; renderOverlays(); break;
+      case 'delete-room': if (window.confirm('Remove this room from the Housekeeping Board?')) { S.deleteRoom(target.getAttribute('data-id')); activeModal = null; renderAll(); showToast('Room removed.'); } break;
+      case 'open-supply-modal': activeModal = { type: 'supply-form' }; renderOverlays(); break;
+      case 'print-hk-sheet': openPrint(V.renderPrintHousekeeping()); break;
+      case 'hk-new-day': { if (window.confirm('Start a new housekeeping day? Occupied/checkout rooms flip to Dirty (Out of Order rooms stay locked).')) { var nr = S.startNewHousekeepingDay(); if (nr.ok) { renderAll(); showToast('Reset ' + nr.resetCount + ' room(s) to Dirty for the new day.', 'success'); } else showToast(nr.error); } break; }
+      case 'set-hk-lang': S.get().hkLang = target.getAttribute('data-lang'); S.save(); renderAll(); break;
+      case 'hk-view': S.get().hkView = target.getAttribute('data-val'); S.save(); renderAll(); break;
+      case 'hk-floor': S.get().hkFloor = target.getAttribute('data-val'); S.save(); renderAll(); break;
       case 'hk-filter': S.get().hkFilter = target.getAttribute('data-val'); S.save(); renderAll(); break;
+      case 'hk-quick-status': handleRoomStatusResult(S.setRoomStatus(target.getAttribute('data-id'), target.getAttribute('data-status'))); break;
       case 'wo-filter': S.get().woFilter = target.getAttribute('data-val'); S.save(); renderAll(); break;
       case 'toggle-rush': S.toggleRoomRush(target.getAttribute('data-id')); renderAll(); break;
-      case 'open-shift-modal': activeModal = { type: 'shift-assign', propId: target.getAttribute('data-prop'), shiftKey: target.getAttribute('data-shift'), dayIdx: Number(target.getAttribute('data-day')) }; renderOverlays(); break;
-      case 'print-schedule': { var eff = S.getEffectivePropertyId(); openPrint(V.renderPrintSchedule(eff === 'all' ? S.get().properties[0].id : eff)); break; }
+      case 'open-shift-modal': if (!S.canEditSchedule()) { showToast('View-only — contact Owner or Admin.'); break; } activeModal = { type: 'shift-assign', propId: target.getAttribute('data-prop'), shiftKey: target.getAttribute('data-shift'), dayIdx: Number(target.getAttribute('data-day')) }; renderOverlays(); break;
+      case 'print-schedule': { var eff = S.getEffectivePropertyId(); openPrint(V.renderPrintSchedule(eff === 'all' ? (S.get().schedPropertyId || S.get().properties[0].id) : eff)); break; }
+      case 'open-add-dnr': activeModal = { type: 'dnr-form' }; renderOverlays(); break;
+      case 'toggle-dnr-lifted': S.get().dnrShowLifted = !S.get().dnrShowLifted; S.save(); renderAll(); break;
+      case 'toggle-dnr-active': S.toggleDnrActive(target.getAttribute('data-id')); renderAll(); showToast('DNR status updated.'); break;
+      case 'delete-dnr': if (window.confirm('Permanently remove this guest from the DNR list?')) { S.deleteDnrEntry(target.getAttribute('data-id')); renderAll(); showToast('DNR entry removed.'); } break;
       case 'open-briefing': { var ids = S.getCatchUpLogs().map(function (l) { return l.id; }); if (!ids.length) { showToast('Already caught up.'); break; } activeModal = { type: 'briefing', logIds: ids, index: 0 }; renderOverlays(); break; }
       case 'briefing-next': S.markAsRead(target.getAttribute('data-id')); activeModal.index++; renderAll(); break;
       case 'briefing-open-full': { var bid = target.getAttribute('data-id'); activeModal = null; openLogAutoRead(bid); break; }
@@ -193,7 +249,7 @@
       case 'open-coaching-templates': activeModal = { type: 'coaching-templates' }; renderOverlays(); break;
       case 'send-to-coaching': {
         var uid = target.getAttribute('data-user-id');
-        var row = S.getComplianceAudit(S.get().auditPropertyId).filter(function (r) { return r.user.id === uid; })[0];
+        var row = S.getComplianceAudit(S.get().auditPropertyId, S.get().auditRoleFilter).filter(function (r) { return r.user.id === uid; })[0];
         var missed = row ? row.missedLogs.map(function (m) { return '- ' + m.title; }).join('\n') : '';
         activeModal = { type: 'coaching-form', editId: null, initialData: { targetUserId: uid, propertyId: (row && row.user.propertyId !== 'all') ? row.user.propertyId : S.get().properties[0].id, level: 'missed', status: 'active', title: 'Missed ' + (row ? row.missedCount : 'required') + ' Catch-Up shift notes', body: 'Unread notes:\n' + missed } };
         renderOverlays(); break;
@@ -233,7 +289,7 @@
       case 'pin-submit': { var ps = document.getElementById('pin-input'); if (ps) handlePin(ps.value); break; }
       case 'apply-template': { var tpl = D.templates.filter(function (x) { return x.id === target.getAttribute('data-template'); })[0]; if (tpl) { document.getElementById('lf-category').value = tpl.category; document.getElementById('lf-severity').value = tpl.severity; document.getElementById('lf-title').value = tpl.title; document.getElementById('lf-body').value = tpl.body; if (tpl.severity === 'per_tanna') document.getElementById('lf-pinned').checked = true; collectDraft(); } break; }
       case 'remove-attachment': activeModal.attachments.splice(Number(target.getAttribute('data-idx')), 1); renderOverlays(); break;
-      case 'reset-demo': if (window.confirm('Reset ShiftFeed 3.0 demo data?')) { S.reset(); activeDrawer = null; activeModal = null; renderAll(); showToast('ShiftFeed 3.0 reset.'); } break;
+      case 'reset-demo': if (window.confirm('Reset ShiftFeed 3.1 demo data?')) { S.reset(); activeDrawer = null; activeModal = null; renderAll(); showToast('ShiftFeed 3.1 reset.'); } break;
     }
   });
 
@@ -245,6 +301,28 @@
   document.addEventListener('input', function (e) {
     var id = e.target.id;
     if (id === 'filter-search') { S.get().filters.search = e.target.value; S.save(); updateFeedOnly(); return; }
+    if (id === 'book-search') {
+      S.get().bookSearch = e.target.value; S.save();
+      var slot = document.getElementById('book-entries-slot');
+      if (slot && e.target.value.trim()) {
+        slot.innerHTML = V.renderBookEntriesHtml(S.searchBookLogs(e.target.value), S.getEffectivePropertyId(), true);
+      } else {
+        renderAll();
+        var bs = document.getElementById('book-search');
+        if (bs) { bs.focus(); bs.setSelectionRange(bs.value.length, bs.value.length); }
+      }
+      return;
+    }
+    if (id === 'hk-search') {
+      S.get().hkSearch = e.target.value; S.save(); renderAll();
+      var hs = document.getElementById('hk-search'); if (hs) { hs.focus(); hs.setSelectionRange(hs.value.length, hs.value.length); }
+      return;
+    }
+    if (id === 'dnr-search') {
+      S.get().dnrSearch = e.target.value; S.save(); renderAll();
+      var ds = document.getElementById('dnr-search'); if (ds) { ds.focus(); ds.setSelectionRange(ds.value.length, ds.value.length); }
+      return;
+    }
     if (id === 'coaching-search') { S.get().coachingFilters.search = e.target.value; S.save(); renderAll(); var cs = document.getElementById('coaching-search'); if (cs) { cs.focus(); cs.setSelectionRange(cs.value.length, cs.value.length); } return; }
     if (e.target.closest('#log-form') && id !== 'lf-photo') collectDraft();
   });
@@ -253,9 +331,18 @@
     var id = e.target.id;
     if (id === 'suite-module-select') { S.setModule(e.target.value); sidebarOpen = false; renderAll(); return; }
     if (id === 'property-switcher') { if (e.target.value === '__add__') { activeModal = { type: 'property-form', editId: null }; renderAll(); return; } S.setProperty(e.target.value); renderAll(); return; }
-    if (e.target.classList.contains('hk-status-sel')) { S.setRoomStatus(e.target.getAttribute('data-id'), e.target.value); renderAll(); showToast('Room status updated.', 'success'); return; }
-    if (e.target.classList.contains('hk-assign-sel')) { S.assignRoomHousekeeper(e.target.getAttribute('data-id'), e.target.value); renderAll(); return; }
-    if (e.target.classList.contains('wo-status-sel')) { S.setWorkOrderStatus(e.target.getAttribute('data-id'), e.target.value); renderAll(); showToast('Work order updated.', 'success'); return; }
+    if (id === 'sched-prop-select') { S.get().schedPropertyId = e.target.value; S.save(); renderAll(); return; }
+    if (id === 'contacts-prop-select') { S.get().contactsPropertyId = e.target.value; S.save(); renderOverlays(); return; }
+    if (id === 'hk-assign-filter') { S.get().hkAssignee = e.target.value; S.save(); renderAll(); return; }
+    if (e.target.classList.contains('hk-status-sel')) { handleRoomStatusResult(S.setRoomStatus(e.target.getAttribute('data-id'), e.target.value)); return; }
+    if (e.target.classList.contains('hk-assign-sel')) { var ar = S.assignRoomHousekeeper(e.target.getAttribute('data-id'), e.target.value); if (!ar) showToast('Only Housekeeping Lead, Admin, or Owner can assign rooms.'); renderAll(); return; }
+    if (e.target.classList.contains('wo-status-sel')) { handleWorkOrderStatusResult(S.setWorkOrderStatus(e.target.getAttribute('data-id'), e.target.value)); return; }
+    if (id === 'wo-drawer-status') { handleWorkOrderStatusResult(S.setWorkOrderStatus(e.target.getAttribute('data-id'), e.target.value)); return; }
+    if (id === 'wo-photo' && e.target.files && e.target.files[0]) {
+      var wfile = e.target.files[0], wid = e.target.getAttribute('data-id');
+      compressImage(wfile, function (url) { S.addWorkOrderAttachment(wid, { name: wfile.name, dataUrl: url }); renderOverlays(); showToast('Photo added to ticket.', 'success'); });
+      e.target.value = ''; return;
+    }
     if (id === 'filter-severity') { S.get().filters.severity = e.target.value; S.save(); renderAll(); return; }
     if (id === 'filter-status') { S.get().filters.status = e.target.value; S.save(); renderAll(); return; }
     if (id === 'filter-category') { S.get().filters.category = e.target.value; S.save(); renderAll(); return; }
@@ -263,6 +350,7 @@
     if (id === 'filter-custom-date') { S.get().filters.customDate = e.target.value; S.save(); renderAll(); return; }
     if (id === 'filter-sort') { S.get().filters.sortBy = e.target.value; S.save(); renderAll(); return; }
     if (id === 'audit-property-filter') { S.get().auditPropertyId = e.target.value; S.save(); renderAll(); return; }
+    if (id === 'audit-role-filter') { S.get().auditRoleFilter = e.target.value; S.save(); renderAll(); return; }
     if (id === 'coaching-user-filter') { S.get().coachingFilters.targetUserId = e.target.value; S.save(); renderAll(); return; }
     if (id === 'coaching-status-filter') { S.get().coachingFilters.status = e.target.value; S.save(); renderAll(); return; }
     if (id === 'drawer-status-select') { S.setLogStatus(e.target.getAttribute('data-id'), e.target.value); renderAll(); showToast('Status updated.'); return; }
@@ -281,13 +369,31 @@
     if (f.id === 'log-form') {
       var eid = f.getAttribute('data-edit-id');
       var payload = { propertyId: document.getElementById('lf-property').value, severity: document.getElementById('lf-severity').value, title: document.getElementById('lf-title').value, category: document.getElementById('lf-category').value, room: document.getElementById('lf-room').value, status: document.getElementById('lf-status').value, reminderDate: document.getElementById('lf-reminder').value, tags: document.getElementById('lf-tags').value, body: document.getElementById('lf-body').value, pinned: document.getElementById('lf-pinned').checked, attachments: (activeModal.attachments || []).slice() };
-      stopVoice(); if (eid) S.updateLog(eid, payload); else S.createLog(payload);
+      stopVoice();
+      if (eid) { var lr = S.updateLog(eid, payload); if (lr.error) { showToast(lr.error); return; } }
+      else S.createLog(payload);
       activeModal = null; renderAll(); showToast(eid ? 'Entry updated.' : 'Entry posted to The Book and Shift Feed.', 'success'); return;
     }
     if (f.id === 'comment-form') { stopVoice(); S.addComment(f.getAttribute('data-id'), document.getElementById('comment-text').value, lastCommentResolve ? 'resolved' : null); lastCommentResolve = false; renderAll(); showToast('Update posted.'); return; }
-    if (f.id === 'shift-assign-form') { S.assignShiftSlot(f.getAttribute('data-prop'), f.getAttribute('data-shift'), Number(f.getAttribute('data-day')), document.getElementById('sa-user').value); activeModal = null; renderAll(); showToast('Schedule updated.', 'success'); return; }
-    if (f.id === 'wo-form') { S.createWorkOrder({ propertyId: document.getElementById('wo-prop').value, room: document.getElementById('wo-room').value, title: document.getElementById('wo-title').value, priority: document.getElementById('wo-prio').value, vendor: document.getElementById('wo-vendor').value, notes: document.getElementById('wo-notes').value }); activeModal = null; S.setModule('maintenance'); renderAll(); showToast('Work order created.', 'success'); return; }
-    if (f.id === 'room-form') { S.addRoom({ propertyId: document.getElementById('rm-prop').value, number: document.getElementById('rm-num').value, type: document.getElementById('rm-type').value, status: document.getElementById('rm-status').value, stayType: document.getElementById('rm-stay').value, note: document.getElementById('rm-note').value }); activeModal = null; renderAll(); showToast('Room added.', 'success'); return; }
+    if (f.id === 'shift-assign-form') { var sr = S.assignShiftSlot(f.getAttribute('data-prop'), f.getAttribute('data-shift'), Number(f.getAttribute('data-day')), document.getElementById('sa-user').value); activeModal = null; renderAll(); showToast(sr.ok ? 'Schedule updated.' : sr.error, sr.ok ? 'success' : ''); return; }
+    if (f.id === 'wo-form') {
+      var we = f.getAttribute('data-edit-id');
+      var wData = { propertyId: document.getElementById('wo-prop').value, room: document.getElementById('wo-room').value, title: document.getElementById('wo-title').value, priority: document.getElementById('wo-prio').value, vendor: document.getElementById('wo-vendor').value, cost: document.getElementById('wo-cost').value, notes: document.getElementById('wo-notes').value };
+      var markOooEl = document.getElementById('wo-mark-ooo');
+      if (we) { S.updateWorkOrder(we, wData); }
+      else { wData.markRoomOoo = !!(markOooEl && markOooEl.checked); S.createWorkOrder(wData); S.setModule('maintenance'); }
+      activeModal = null; renderAll(); showToast(we ? 'Work order updated.' : 'Work order created.', 'success'); return;
+    }
+    if (f.id === 'wo-update-form') { S.addWorkOrderUpdate(f.getAttribute('data-id'), document.getElementById('wo-update-text').value); renderAll(); showToast('Update added.', 'success'); return; }
+    if (f.id === 'room-form') { S.addRoom({ propertyId: document.getElementById('rm-prop').value, number: document.getElementById('rm-num').value, type: document.getElementById('rm-type').value, status: document.getElementById('rm-status').value, stayType: document.getElementById('rm-stay').value, assignee: document.getElementById('rm-assign').value, note: document.getElementById('rm-note').value }); activeModal = null; renderAll(); showToast('Room added.', 'success'); return; }
+    if (f.id === 'edit-room-form') { S.updateRoom(f.getAttribute('data-id'), { number: document.getElementById('erm-num').value, type: document.getElementById('erm-type').value, stayType: document.getElementById('erm-stay').value, assignee: document.getElementById('erm-assign').value, note: document.getElementById('erm-note').value, rush: document.getElementById('erm-rush').checked }); activeModal = null; renderAll(); showToast('Room saved.', 'success'); return; }
+    if (f.id === 'supply-form') {
+      var checked = Array.prototype.slice.call(f.querySelectorAll('input[name="sup-item"]:checked')).map(function (c) { return c.value; });
+      var supWo = S.createSupplyRequest({ propertyId: document.getElementById('sup-prop').value, area: document.getElementById('sup-area').value, items: checked, note: document.getElementById('sup-note').value, urgent: document.getElementById('sup-urgent').checked });
+      if (!supWo) { showToast('Pick at least one item or enter a note.'); return; }
+      activeModal = null; renderAll(); showToast('Supply request sent to Maintenance & Admin!', 'success'); return;
+    }
+    if (f.id === 'dnr-form') { S.addDnrEntry({ guestName: document.getElementById('dnr-name').value, propertyId: document.getElementById('dnr-prop').value, reason: document.getElementById('dnr-reason').value }); activeModal = null; S.setModule('communications'); S.setCommTab('dnr'); renderAll(); showToast('Guest added to shared DNR list.', 'success'); return; }
     if (f.id === 'coaching-form') { var ce = f.getAttribute('data-edit-id'); var cp = { targetUserId: document.getElementById('cf-target').value, propertyId: document.getElementById('cf-prop').value, level: document.getElementById('cf-level').value, status: document.getElementById('cf-status').value, title: document.getElementById('cf-title').value, body: document.getElementById('cf-body').value }; if (ce) S.updateCoachingLog(ce, cp); else { S.createCoachingLog(cp); S.setModule('manager'); S.setManagerTab('coaching'); } activeModal = null; renderAll(); showToast('Coaching record saved.'); return; }
     if (f.id === 'coaching-comment-form') { S.addCoachingComment(f.getAttribute('data-id'), document.getElementById('coaching-comment-text').value); renderAll(); return; }
     if (f.id === 'coaching-tpl-form') { S.createCoachingTemplate({ label: document.getElementById('ctpl-label').value, level: document.getElementById('ctpl-level').value, defaultTitle: document.getElementById('ctpl-title').value, defaultBody: document.getElementById('ctpl-body').value }); renderOverlays(); return; }
