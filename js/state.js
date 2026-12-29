@@ -1,6 +1,6 @@
-/* ShiftFeed 3.0 — State Manager (localStorage: shiftfeed_v3 — v1, v2.0, v2.1 untouched) */
+/* ShiftFeed 3.1 — State Manager (localStorage: shiftfeed_v3_1 — v1, v2.0, v2.1, v3.0 untouched) */
 (function () {
-  var STORAGE_KEY = 'shiftfeed_v3';
+  var STORAGE_KEY = 'shiftfeed_v3_1';
   var DAY_MS = 86400000;
   var HOUR_MS = 3600000;
 
@@ -22,11 +22,23 @@
       activePropertyId: 'prop_bw',
       activeUserId: 'u_tanna',
       activeModule: 'communications', // communications | housekeeping | scheduling | maintenance | manager
-      commTab: 'book',                // book | feed | upcoming | rooms
+      commTab: 'book',                // book | feed | upcoming | rooms | dnr
       managerTab: 'overview',         // overview | coaching | team
-      hkFilter: 'all',
+      hkFilter: 'all',                // all | dirty | in_progress | inspecting | active_cleaning | dnd | clean | ooo
+      hkView: 'all',                  // all | mine
+      hkFloor: 'all',                 // all | 1 | 2 | 3 ...
+      hkAssignee: 'all',
+      hkSearch: '',
+      hkLang: 'en',                   // en | es
+      bookSearch: '',
       woFilter: 'all',
       auditPropertyId: 'all',
+      auditRoleFilter: 'all',         // all | front_desk | housekeeping
+      schedPropertyId: 'prop_bw',
+      contactsPropertyId: '',
+      dnrSearch: '',
+      dnrShowLifted: false,
+      checklistOpen: false,
       selectedBookKey: todayYmd(),
       selectedRoomKey: '',
       moreFiltersOpen: false,
@@ -38,10 +50,17 @@
       rooms: clone(d.rooms),
       schedules: clone(d.schedules),
       workOrders: clone(d.workOrders),
+      dnrList: clone(d.dnrList),
+      shiftChecklists: {},
+      rushAlerts: [],
       coachingLogs: clone(d.coachingLogs),
       coachingTemplates: clone(d.coachingTemplates),
       draft: null
     };
+  }
+
+  function isHousekeepingUser(u) {
+    return !!(u && String(u.role || '').toLowerCase().indexOf('housekeeping') !== -1);
   }
 
   function enforceUserScope(st) {
@@ -51,6 +70,7 @@
     var priv = !!(au.isOwner || au.isAdmin);
     if (!priv) {
       st.activePropertyId = (au.propertyId && au.propertyId !== 'all') ? au.propertyId : st.properties[0].id;
+      st.schedPropertyId = st.activePropertyId;
       if (st.activeModule === 'manager') st.activeModule = 'communications';
       if (st.filters && st.filters.status === 'archived') st.filters.status = 'all';
     }
@@ -84,8 +104,14 @@
   function getUserById(id) { return state.users.filter(function (u) { return u.id === id; })[0] || null; }
   function getActiveUser() { return getUserById(state.activeUserId) || state.users[0]; }
   function isAdminOrOwner() { var u = getActiveUser(); return !!(u && (u.isOwner || u.isAdmin)); }
+  function isHousekeepingLeadOrAdmin() {
+    var u = getActiveUser();
+    return isAdminOrOwner() || !!(u && String(u.role || '').toLowerCase().indexOf('lead') !== -1);
+  }
   function canSeeAllProperties() { return isAdminOrOwner(); }
   function canSeeReadReceipts() { return isAdminOrOwner(); }
+  function canEditSchedule() { return isAdminOrOwner(); }
+  function canEditLog(log) { return isAdminOrOwner() || !!(log && log.authorId === state.activeUserId); }
   function getEffectivePropertyId(overrideId) {
     var me = getActiveUser();
     if (!canSeeAllProperties()) return (me && me.propertyId && me.propertyId !== 'all') ? me.propertyId : state.properties[0].id;
@@ -95,6 +121,7 @@
   function getCoachingById(id) { return state.coachingLogs.filter(function (c) { return c.id === id; })[0] || null; }
   function getWorkOrderById(id) { return state.workOrders.filter(function (w) { return w.id === id; })[0] || null; }
   function getRoomById(id) { return state.rooms.filter(function (r) { return r.id === id; })[0] || null; }
+  function getDnrById(id) { return state.dnrList.filter(function (x) { return x.id === id; })[0] || null; }
   function getCoachingTemplateById(id) { return state.coachingTemplates.filter(function (t) { return t.id === id; })[0] || null; }
 
   function normalizeTags(raw) {
@@ -136,6 +163,15 @@
       if (!includeArchived && l.archived) return false;
       return pid === 'all' || l.propertyId === pid;
     });
+  }
+  function searchBookLogs(query) {
+    var q = String(query || '').trim().toLowerCase();
+    if (!q) return [];
+    return getScopedLogs(false).filter(function (l) {
+      var a = getUserById(l.authorId), p = getPropertyById(l.propertyId);
+      var hay = [l.title, l.body, l.category, l.room, (l.tags || []).join(' '), a ? a.name : '', p ? p.name : ''].concat((l.comments || []).map(function (c) { return c.text; })).join(' ').toLowerCase();
+      return hay.indexOf(q) !== -1;
+    }).sort(function (a, b) { return new Date(b.createdAt) - new Date(a.createdAt); });
   }
   function getRoomKeyForLog(log) { return log.propertyId + '::' + String(log.room || '').trim().toLowerCase(); }
   function getUsersForProperty(propId) {
@@ -265,10 +301,14 @@
     }).sort(function (a, b) { return (b.openCount - a.openCount) || a.room.localeCompare(b.room, undefined, { numeric: true }); });
   }
 
-  function getComplianceAudit(propFilter) {
+  function getComplianceAudit(propFilter, roleFilter) {
+    roleFilter = roleFilter || state.auditRoleFilter || 'all';
     var rows = [];
     state.users.forEach(function (u) {
       if (propFilter !== 'all' && !(u.isOwner || u.isAdmin || u.propertyId === propFilter)) return;
+      var isHk = isHousekeepingUser(u);
+      if (roleFilter === 'front_desk' && isHk) return;
+      if (roleFilter === 'housekeeping' && !isHk) return;
       var userLogs = state.logs.filter(function (l) {
         if (!isEligibleForCatchUp(l)) return false;
         if (u.isOwner || u.isAdmin || u.propertyId === 'all') return propFilter === 'all' || l.propertyId === propFilter;
@@ -281,7 +321,7 @@
     return rows.sort(function (a, b) { return (b.missedCount - a.missedCount) || a.user.name.localeCompare(b.user.name); });
   }
 
-  /* ===== Log CRUD ===== */
+  /* ===== Log CRUD (with Author/Admin Edit Guard) ===== */
   function createLog(data) {
     var now = new Date(), pid = canSeeAllProperties() ? data.propertyId : getEffectivePropertyId();
     if (!pid || pid === 'all') pid = state.properties[0].id;
@@ -300,7 +340,8 @@
     return { entry: entry, saved: save() };
   }
   function updateLog(id, up) {
-    var l = getLogById(id); if (!l) return { entry: null, saved: false };
+    var l = getLogById(id); if (!l) return { entry: null, saved: false, error: 'Entry not found.' };
+    if (!canEditLog(l)) return { entry: null, saved: false, error: 'Only the author, Owner, or Admin can edit this entry.' };
     var ed = getActiveUser();
     if (!l.editHistory) l.editHistory = [];
     l.editHistory.unshift({ editedAt: new Date().toISOString(), editedBy: ed ? ed.name : 'Staff', note: 'Updated entry details', beforeTitle: l.title, beforeBody: l.body });
@@ -362,15 +403,62 @@
     return l;
   }
 
-  /* ===== Housekeeping Module ===== */
+  /* ===== Quick 4-Item Shift-Close Checklist ===== */
+  function getChecklistKey(overridePid) {
+    var pid = getEffectivePropertyId(overridePid);
+    if (pid === 'all') pid = state.properties[0].id;
+    return pid + '::' + todayYmd() + '::' + getCurrentShift();
+  }
+  function getShiftChecklist(overridePid) {
+    var key = getChecklistKey(overridePid);
+    return state.shiftChecklists[key] || {};
+  }
+  function toggleChecklistItem(idx, overridePid) {
+    var key = getChecklistKey(overridePid);
+    if (!state.shiftChecklists[key]) state.shiftChecklists[key] = {};
+    var cur = state.shiftChecklists[key][idx];
+    if (cur && cur.done) delete state.shiftChecklists[key][idx];
+    else state.shiftChecklists[key][idx] = { done: true, by: getActiveUser().name, at: new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) };
+    save();
+  }
+
+  /* ===== Rush Room Ready Alerts ===== */
+  function getScopedRushAlerts(overridePid) {
+    var pid = getEffectivePropertyId(overridePid);
+    return (state.rushAlerts || []).filter(function (a) { return pid === 'all' || a.propertyId === pid; });
+  }
+  function dismissRushAlert(id) {
+    state.rushAlerts = (state.rushAlerts || []).filter(function (a) { return a.id !== id; });
+    save();
+  }
+
+  /* ===== Housekeeping Module (Dynamic Per-Hotel Staff) ===== */
   function getScopedRooms(overridePid) {
     var pid = getEffectivePropertyId(overridePid);
     return state.rooms.filter(function (r) { return pid === 'all' || r.propertyId === pid; })
       .sort(function (a, b) { return a.number.localeCompare(b.number, undefined, { numeric: true }); });
   }
+  function getHousekeepersForProperty(propId) {
+    var names = ['Unassigned'];
+    state.users.forEach(function (u) {
+      if (!isHousekeepingUser(u)) return;
+      if (propId === 'all' || u.propertyId === 'all' || u.propertyId === propId) {
+        if (names.indexOf(u.name) === -1) names.push(u.name);
+      }
+    });
+    return names;
+  }
+  function getFloorsForProperty(overridePid) {
+    var seen = {}, floors = [];
+    getScopedRooms(overridePid).forEach(function (r) {
+      var m = String(r.number || '').match(/^(\d)/);
+      if (m && !seen[m[1]]) { seen[m[1]] = true; floors.push(m[1]); }
+    });
+    return floors.sort(function (a, b) { return Number(a) - Number(b); });
+  }
   function getHousekeepingStats(overridePid) {
     var list = getScopedRooms(overridePid);
-    var stats = { total: list.length, clean: 0, dirty: 0, in_progress: 0, inspecting: 0, ooo: 0, rush: 0 };
+    var stats = { total: list.length, clean: 0, dirty: 0, in_progress: 0, inspecting: 0, dnd: 0, ooo: 0, rush: 0 };
     list.forEach(function (r) {
       if (stats[r.status] !== undefined) stats[r.status]++;
       if (r.rush && r.status !== 'clean') stats.rush++;
@@ -378,8 +466,26 @@
     stats.pctClean = stats.total ? Math.round((stats.clean / stats.total) * 100) : 0;
     return stats;
   }
-  function setRoomStatus(roomId, status) { var r = getRoomById(roomId); if (!r) return null; r.status = status; save(); return r; }
-  function assignRoomHousekeeper(roomId, name) { var r = getRoomById(roomId); if (!r) return null; r.assignee = name; save(); return r; }
+  function setRoomStatus(roomId, status) {
+    var r = getRoomById(roomId); if (!r) return null;
+    var prevStatus = r.status;
+    var wasRushReady = false;
+    r.status = status;
+    if (status === 'clean' && r.rush) {
+      r.rush = false;
+      wasRushReady = true;
+      if (!state.rushAlerts) state.rushAlerts = [];
+      state.rushAlerts.unshift({ id: 'ra_' + Date.now(), propertyId: r.propertyId, room: r.number, markedBy: getActiveUser().name, createdAt: new Date().toISOString() });
+      if (state.rushAlerts.length > 10) state.rushAlerts.length = 10;
+    }
+    save();
+    return { room: r, wasRushReady: wasRushReady, becameOoo: status === 'ooo' && prevStatus !== 'ooo' };
+  }
+  function assignRoomHousekeeper(roomId, name) {
+    if (!isHousekeepingLeadOrAdmin()) return null;
+    var r = getRoomById(roomId); if (!r) return null;
+    r.assignee = name; save(); return r;
+  }
   function toggleRoomRush(roomId) { var r = getRoomById(roomId); if (!r) return null; r.rush = !r.rush; save(); return r; }
   function addRoom(data) {
     var pid = canSeeAllProperties() ? data.propertyId : getEffectivePropertyId();
@@ -388,19 +494,71 @@
     if (!room.number) return null;
     state.rooms.push(room); save(); return room;
   }
+  function updateRoom(id, data) {
+    var r = getRoomById(id); if (!r) return null;
+    if (data.number !== undefined && String(data.number).trim()) r.number = String(data.number).trim();
+    if (data.type !== undefined) r.type = String(data.type).trim();
+    if (data.stayType !== undefined) r.stayType = data.stayType;
+    if (data.status !== undefined) r.status = data.status;
+    if (data.assignee !== undefined && isHousekeepingLeadOrAdmin()) r.assignee = data.assignee;
+    if (data.note !== undefined) r.note = String(data.note).trim();
+    if (data.rush !== undefined) r.rush = !!data.rush;
+    save(); return r;
+  }
+  function deleteRoom(id) {
+    if (!isHousekeepingLeadOrAdmin()) return false;
+    state.rooms = state.rooms.filter(function (r) { return r.id !== id; });
+    save(); return true;
+  }
+  function startNewHousekeepingDay(overridePid) {
+    if (!isHousekeepingLeadOrAdmin()) return { ok: false, error: 'Only Housekeeping Lead, Admin, or Owner can reset the board.' };
+    var count = 0;
+    getScopedRooms(overridePid).forEach(function (r) {
+      if (r.status === 'ooo') return;
+      if (r.stayType !== 'Vacant') {
+        r.status = 'dirty';
+        count++;
+      }
+      r.rush = false;
+    });
+    save();
+    return { ok: true, resetCount: count };
+  }
+  function createSupplyRequest(data) {
+    var items = (data.items || []).filter(Boolean);
+    var extra = String(data.note || '').trim();
+    var summary = items.join(', ') + (extra ? (items.length ? ' — ' + extra : extra) : '');
+    if (!summary) return null;
+    return createWorkOrder({
+      propertyId: data.propertyId,
+      room: data.area || 'Housekeeping Closet',
+      title: 'Supply Restock: ' + summary,
+      priority: data.urgent ? 'High' : 'Normal',
+      vendor: 'Housekeeping Supply',
+      notes: 'Requested by ' + getActiveUser().name + (extra ? '\nNotes: ' + extra : '')
+    });
+  }
 
-  /* ===== Shift Scheduling Module ===== */
+  /* ===== Shift Scheduling Module (Owner/Admin Locked + Housekeeping Row) ===== */
   function getScheduleForProperty(propId) {
     var pid = (!propId || propId === 'all') ? state.properties[0].id : propId;
     if (!state.schedules[pid]) {
-      state.schedules[pid] = { morning: ['', '', '', '', '', '', ''], evening: ['', '', '', '', '', '', ''], night: ['', '', '', '', '', '', ''] };
+      state.schedules[pid] = {
+        morning: ['', '', '', '', '', '', ''],
+        evening: ['', '', '', '', '', '', ''],
+        night: ['', '', '', '', '', '', ''],
+        housekeeping: ['', '', '', '', '', '', '']
+      };
     }
+    if (!state.schedules[pid].housekeeping) state.schedules[pid].housekeeping = ['', '', '', '', '', '', ''];
     return { propId: pid, grid: state.schedules[pid] };
   }
   function assignShiftSlot(propId, shiftKey, dayIdx, userId) {
+    if (!canEditSchedule()) return { ok: false, error: 'Only Owner or Admin can edit the schedule.' };
     var sc = getScheduleForProperty(propId);
     sc.grid[shiftKey][dayIdx] = userId || '';
     save();
+    return { ok: true };
   }
   function getOpenShiftCount(propId) {
     var pid = getEffectivePropertyId(propId);
@@ -408,8 +566,8 @@
     var open = 0;
     pids.forEach(function (id) {
       var grid = getScheduleForProperty(id).grid;
-      ['morning', 'evening', 'night'].forEach(function (sk) {
-        (grid[sk] || []).forEach(function (uid) { if (!uid) open++; });
+      window.ShiftFeedData.shiftSlots.forEach(function (s) {
+        (grid[s.key] || []).forEach(function (uid) { if (!uid) open++; });
       });
     });
     return open;
@@ -417,10 +575,10 @@
   function getStaffHoursSummary(propId) {
     var grid = getScheduleForProperty(propId).grid;
     var map = {};
-    ['morning', 'evening', 'night'].forEach(function (sk) {
-      (grid[sk] || []).forEach(function (uid) {
+    window.ShiftFeedData.shiftSlots.forEach(function (s) {
+      (grid[s.key] || []).forEach(function (uid) {
         if (!uid) return;
-        map[uid] = (map[uid] || 0) + 8;
+        map[uid] = (map[uid] || 0) + (s.len || 8);
       });
     });
     return Object.keys(map).map(function (uid) { return { user: getUserById(uid), hours: map[uid] }; })
@@ -428,7 +586,7 @@
       .sort(function (a, b) { return b.hours - a.hours; });
   }
 
-  /* ===== Maintenance Work Orders Module ===== */
+  /* ===== Maintenance Work Orders Module (Full Drawer + OOO Auto-Sync) ===== */
   function getScopedWorkOrders(overridePid) {
     var pid = getEffectivePropertyId(overridePid);
     return state.workOrders.filter(function (w) { return pid === 'all' || w.propertyId === pid; })
@@ -444,12 +602,89 @@
       id: 'wo_' + (200 + state.workOrders.length + 1),
       propertyId: pid, room: String(data.room || 'General').trim(), title: String(data.title || '').trim(),
       priority: data.priority || 'Normal', status: 'open', vendor: String(data.vendor || 'In-House').trim(),
-      reportedBy: getActiveUser().name, createdAt: new Date().toISOString(), notes: String(data.notes || '').trim()
+      cost: String(data.cost || '').trim(),
+      reportedBy: getActiveUser().name, createdAt: new Date().toISOString(), notes: String(data.notes || '').trim(),
+      attachments: [], updates: []
     };
     if (!wo.title) return null;
-    state.workOrders.unshift(wo); save(); return wo;
+    state.workOrders.unshift(wo);
+    if (data.markRoomOoo && wo.room) {
+      var rm = state.rooms.filter(function (r) { return r.propertyId === pid && r.number.toLowerCase() === wo.room.toLowerCase(); })[0];
+      if (rm) rm.status = 'ooo';
+    }
+    save(); return wo;
   }
-  function setWorkOrderStatus(id, status) { var w = getWorkOrderById(id); if (!w) return null; w.status = status; save(); return w; }
+  function updateWorkOrder(id, data) {
+    var w = getWorkOrderById(id); if (!w) return null;
+    if (data.title !== undefined && String(data.title).trim()) w.title = String(data.title).trim();
+    if (data.room !== undefined) w.room = String(data.room).trim();
+    if (data.priority !== undefined) w.priority = data.priority;
+    if (data.vendor !== undefined) w.vendor = String(data.vendor).trim();
+    if (data.cost !== undefined) w.cost = String(data.cost).trim();
+    if (data.notes !== undefined) w.notes = String(data.notes).trim();
+    save(); return w;
+  }
+  function addWorkOrderUpdate(id, text) {
+    var w = getWorkOrderById(id), clean = String(text || '').trim(); if (!w || !clean) return null;
+    if (!w.updates) w.updates = [];
+    w.updates.push({ id: 'wou_' + Date.now(), author: getActiveUser().name, at: new Date().toISOString(), text: clean });
+    save(); return w;
+  }
+  function addWorkOrderAttachment(id, att) {
+    var w = getWorkOrderById(id); if (!w || !att) return null;
+    if (!w.attachments) w.attachments = [];
+    w.attachments.push(att);
+    save(); return w;
+  }
+  function deleteWorkOrder(id) {
+    if (!isAdminOrOwner()) return false;
+    state.workOrders = state.workOrders.filter(function (w) { return w.id !== id; });
+    save(); return true;
+  }
+  function setWorkOrderStatus(id, status) {
+    var w = getWorkOrderById(id); if (!w) return null;
+    w.status = status;
+    var matchingOooRoom = null;
+    if (status === 'completed' && w.room) {
+      matchingOooRoom = state.rooms.filter(function (r) {
+        return r.propertyId === w.propertyId && r.number.toLowerCase() === String(w.room).toLowerCase() && r.status === 'ooo';
+      })[0] || null;
+    }
+    save();
+    return { wo: w, matchingOooRoom: matchingOooRoom };
+  }
+
+  /* ===== Shared Do Not Rent (DNR) List Across ALL Hotels ===== */
+  function getFilteredDnr() {
+    var q = String(state.dnrSearch || '').trim().toLowerCase();
+    return (state.dnrList || []).filter(function (item) {
+      if (!state.dnrShowLifted && !item.active) return false;
+      if (q) {
+        var p = getPropertyById(item.propertyId);
+        var hay = [item.guestName, item.reason, item.addedBy, p ? p.name : ''].join(' ').toLowerCase();
+        if (hay.indexOf(q) === -1) return false;
+      }
+      return true;
+    }).sort(function (a, b) { return (b.dateAdded || '').localeCompare(a.dateAdded || ''); });
+  }
+  function addDnrEntry(data) {
+    var name = String(data.guestName || '').trim(); if (!name) return null;
+    var pid = canSeeAllProperties() ? data.propertyId : getEffectivePropertyId();
+    if (!pid || pid === 'all') pid = state.properties[0].id;
+    var entry = { id: 'dnr_' + Date.now(), guestName: name, propertyId: pid, dateAdded: todayYmd(), addedBy: getActiveUser().name, reason: String(data.reason || '').trim(), active: true };
+    if (!state.dnrList) state.dnrList = [];
+    state.dnrList.unshift(entry); save(); return entry;
+  }
+  function toggleDnrActive(id) {
+    if (!isAdminOrOwner()) return null;
+    var item = getDnrById(id); if (!item) return null;
+    item.active = !item.active; save(); return item;
+  }
+  function deleteDnrEntry(id) {
+    if (!isAdminOrOwner()) return false;
+    state.dnrList = (state.dnrList || []).filter(function (x) { return x.id !== id; });
+    save(); return true;
+  }
 
   /* ===== Manager Panel — Coaching Log CRUD ===== */
   function getFilteredCoaching() {
@@ -531,7 +766,7 @@
     var pin = String(d.pin || '').replace(/\D/g, '').slice(0, 4); if (pin.length < 4) return { ok: false, error: '4-digit PIN required.' };
     var conf = findPinOwner(pin, null); if (conf) return { ok: false, error: 'PIN already used by ' + conf.name + '.' };
     var role = d.role || 'Front Desk', isOw = role === 'Owner', isAd = isOw || role === 'Admin';
-    var u = { id: 'u_' + Date.now(), name: name, role: role, isOwner: isOw, isAdmin: isAd, pin: pin, avatar: makeShort(name), color: '#1D4ED8', propertyId: isAd ? 'all' : (d.propertyId || state.properties[0].id) };
+    var u = { id: 'u_' + Date.now(), name: name, role: role, isOwner: isOw, isAdmin: isAd, pin: pin, avatar: makeShort(name), color: isHousekeepingUser({ role: role }) ? '#0F766E' : '#1D4ED8', propertyId: isAd ? 'all' : (d.propertyId || state.properties[0].id) };
     state.users.push(u); save(); return { ok: true, user: u };
   }
   function updateUser(id, d) {
@@ -548,9 +783,18 @@
     state.users = state.users.filter(function (u) { return u.id !== id; }); save(); return { ok: true };
   }
   function setUser(id) {
-    if (!getUserById(id)) return false;
+    var u = getUserById(id); if (!u) return false;
     state.activeUserId = id; state.filters = defaultFilters(); state.selectedRoomKey = '';
+    state.hkFilter = 'all'; state.hkFloor = 'all'; state.hkAssignee = 'all'; state.hkSearch = '';
     enforceUserScope(state);
+    if (isHousekeepingUser(u)) {
+      state.activeModule = 'housekeeping';
+      state.hkView = 'mine';
+    } else {
+      state.activeModule = 'communications';
+      state.commTab = 'book';
+      state.hkView = 'all';
+    }
     var b = getBookData(); state.selectedBookKey = b.days.length ? b.days[0].key : 'important';
     save(); return true;
   }
@@ -574,20 +818,26 @@
     setModule: function (m) { if (m === 'manager' && !isAdminOrOwner()) return; state.activeModule = m; save(); },
     setCommTab: function (t) { state.commTab = t; save(); },
     setManagerTab: function (t) { state.managerTab = t; save(); },
-    setProperty: function (id) { if (!canSeeAllProperties()) return; state.activePropertyId = id; state.selectedRoomKey = ''; var b = getBookData(); state.selectedBookKey = b.days.length ? b.days[0].key : 'important'; save(); },
+    setProperty: function (id) { if (!canSeeAllProperties()) return; state.activePropertyId = id; if (id !== 'all') state.schedPropertyId = id; state.selectedRoomKey = ''; state.hkAssignee = 'all'; state.hkFloor = 'all'; var b = getBookData(); state.selectedBookKey = b.days.length ? b.days[0].key : 'important'; save(); },
     setBookKey: function (k) { state.selectedBookKey = k; save(); },
     saveDraft: function (o) { state.draft = o; return save(); }, clearDraft: function () { state.draft = null; save(); },
     getCurrentShift: getCurrentShift, getPropertyById: getPropertyById, getUserById: getUserById, getActiveUser: getActiveUser,
+    isHousekeepingUser: isHousekeepingUser, isHousekeepingLeadOrAdmin: isHousekeepingLeadOrAdmin,
     isAdminOrOwner: isAdminOrOwner, canSeeAllProperties: canSeeAllProperties, canSeeReadReceipts: canSeeReadReceipts,
+    canEditSchedule: canEditSchedule, canEditLog: canEditLog,
     getEffectivePropertyId: getEffectivePropertyId, getUsersForProperty: getUsersForProperty,
-    getLogById: getLogById, getCoachingById: getCoachingById, getWorkOrderById: getWorkOrderById, getRoomById: getRoomById, getCoachingTemplateById: getCoachingTemplateById,
+    getLogById: getLogById, getCoachingById: getCoachingById, getWorkOrderById: getWorkOrderById, getRoomById: getRoomById, getDnrById: getDnrById, getCoachingTemplateById: getCoachingTemplateById,
     getRoomKeyForLog: getRoomKeyForLog, isEligibleForCatchUp: isEligibleForCatchUp, isUnreadForCatchUp: isUnreadForCatchUp,
-    getScopedLogs: getScopedLogs, getFilteredLogs: getFilteredLogs, getCatchUpLogs: getCatchUpLogs, getUnreadCount: getUnreadCount, getMentions: getMentions,
+    getScopedLogs: getScopedLogs, searchBookLogs: searchBookLogs, getFilteredLogs: getFilteredLogs, getCatchUpLogs: getCatchUpLogs, getUnreadCount: getUnreadCount, getMentions: getMentions,
     getKPIs: getKPIs, getBookData: getBookData, getUpcomingReminders: getUpcomingReminders, getRoomSummary: getRoomSummary, getComplianceAudit: getComplianceAudit,
     createLog: createLog, updateLog: updateLog, togglePin: togglePin, archiveLog: archiveLog, setLogStatus: setLogStatus, addComment: addComment, toggleReaction: toggleReaction, markAsRead: markAsRead,
-    getScopedRooms: getScopedRooms, getHousekeepingStats: getHousekeepingStats, setRoomStatus: setRoomStatus, assignRoomHousekeeper: assignRoomHousekeeper, toggleRoomRush: toggleRoomRush, addRoom: addRoom,
+    getShiftChecklist: getShiftChecklist, toggleChecklistItem: toggleChecklistItem,
+    getScopedRushAlerts: getScopedRushAlerts, dismissRushAlert: dismissRushAlert,
+    getScopedRooms: getScopedRooms, getHousekeepersForProperty: getHousekeepersForProperty, getFloorsForProperty: getFloorsForProperty, getHousekeepingStats: getHousekeepingStats,
+    setRoomStatus: setRoomStatus, assignRoomHousekeeper: assignRoomHousekeeper, toggleRoomRush: toggleRoomRush, addRoom: addRoom, updateRoom: updateRoom, deleteRoom: deleteRoom, startNewHousekeepingDay: startNewHousekeepingDay, createSupplyRequest: createSupplyRequest,
     getScheduleForProperty: getScheduleForProperty, assignShiftSlot: assignShiftSlot, getOpenShiftCount: getOpenShiftCount, getStaffHoursSummary: getStaffHoursSummary,
-    getScopedWorkOrders: getScopedWorkOrders, getOpenWorkOrderCount: getOpenWorkOrderCount, createWorkOrder: createWorkOrder, setWorkOrderStatus: setWorkOrderStatus,
+    getScopedWorkOrders: getScopedWorkOrders, getOpenWorkOrderCount: getOpenWorkOrderCount, createWorkOrder: createWorkOrder, updateWorkOrder: updateWorkOrder, addWorkOrderUpdate: addWorkOrderUpdate, addWorkOrderAttachment: addWorkOrderAttachment, deleteWorkOrder: deleteWorkOrder, setWorkOrderStatus: setWorkOrderStatus,
+    getFilteredDnr: getFilteredDnr, addDnrEntry: addDnrEntry, toggleDnrActive: toggleDnrActive, deleteDnrEntry: deleteDnrEntry,
     getFilteredCoaching: getFilteredCoaching, createCoachingLog: createCoachingLog, updateCoachingLog: updateCoachingLog, setCoachingStatus: setCoachingStatus, deleteCoachingLog: deleteCoachingLog, addCoachingComment: addCoachingComment, createCoachingTemplate: createCoachingTemplate, deleteCoachingTemplate: deleteCoachingTemplate,
     addProperty: addProperty, updateProperty: updateProperty, deleteProperty: deleteProperty, addContact: addContact, deleteContact: deleteContact,
     addUser: addUser, updateUser: updateUser, deleteUser: deleteUser, setUser: setUser, findUserByPin: function (p) { return findPinOwner(p, null); },
