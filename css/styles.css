@@ -1185,3 +1185,68 @@ html[data-theme="dark"] .reaction-pill.active { color: #93C5FD; }
   .book-tab.active { border-right: 1px solid var(--primary); border-color: var(--primary); margin: 0; }
   .drawer { width: 100%; }
 }
+
+/* ===== ShiftFeed 3.1 Additions (Housekeeping 1-Tap, DND, EN/ES, Book Search, Checklist, Rush Ready, DNR) ===== */
+.hk-room-card.st-dnd { border-top-color: #7C3AED; }
+.hk-status-pill.dnd { background: var(--purple-bg); color: var(--purple); border-color: var(--purple-border); }
+
+.hk-tap-row { display: flex; gap: 6px; align-items: stretch; }
+.hk-tap-btn {
+  flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  border: none; border-radius: 8px; padding: 9px 10px;
+  font-family: inherit; font-size: 12.5px; font-weight: 800; cursor: pointer;
+  transition: transform 0.08s ease, filter 0.12s ease;
+}
+.hk-tap-btn:active { transform: scale(0.98); }
+.hk-tap-btn.tap-start { background: #1D4ED8; color: #FFFFFF; }
+.hk-tap-btn.tap-inspect { background: #D97706; color: #FFFFFF; }
+.hk-tap-btn.tap-clean { background: #059669; color: #FFFFFF; }
+.hk-tap-btn.tap-done { background: var(--success-bg); color: var(--success); border: 1px solid var(--success-border); font-weight: 700; }
+.hk-tap-btn:hover { filter: brightness(1.06); }
+.btn-dnd-active { background: var(--purple); border-color: var(--purple); color: #FFFFFF !important; }
+.hk-assign-pill { display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 700; color: var(--text-secondary); background: var(--surface-subtle); border: 1px solid var(--border); border-radius: 7px; padding: 5px 8px; }
+.hk-card-foot { display: flex; flex-wrap: wrap; gap: 4px; justify-content: space-between; padding-top: 6px; border-top: 1px solid var(--border); }
+.hk-card-foot .btn { padding: 4px 7px; font-size: 11.5px; }
+.hk-toolbar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
+
+.lang-toggle { display: inline-flex; border: 1px solid var(--border-strong); border-radius: 7px; overflow: hidden; background: var(--surface-subtle); }
+.lang-btn { border: none; background: transparent; padding: 5px 10px; font-size: 11.5px; font-weight: 800; color: var(--muted); cursor: pointer; }
+.lang-btn.active { background: var(--primary); color: #FFFFFF; }
+
+.supply-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; }
+.supply-chip { background: var(--surface-subtle); border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; font-size: 12.5px; }
+
+.book-search-bar { display: flex; align-items: center; gap: 8px; padding: 11px 18px; border-bottom: 1px solid var(--border); background: var(--surface-subtle); }
+.checklist-bar { background: var(--surface); border: 1px solid var(--border); border-radius: 11px; margin-top: 14px; overflow: hidden; box-shadow: var(--shadow-xs); }
+.checklist-head { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 11px 16px; background: var(--surface-subtle); border: none; cursor: pointer; font-family: inherit; font-size: 13px; color: var(--navy); }
+.checklist-count { margin-left: 8px; font-size: 11.5px; font-weight: 800; color: var(--primary); background: var(--primary-bg); border: 1px solid var(--primary-border); padding: 2px 8px; border-radius: 999px; }
+.checklist-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; padding: 12px 16px; border-top: 1px solid var(--border); }
+.checklist-item { display: flex; align-items: flex-start; gap: 9px; text-align: left; border: 1px solid var(--border); background: var(--surface); border-radius: 8px; padding: 9px 11px; cursor: pointer; font-family: inherit; }
+.checklist-item.done { background: var(--success-bg); border-color: var(--success-border); }
+.check-box { width: 18px; height: 18px; border-radius: 5px; border: 2px solid var(--border-strong); display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; margin-top: 1px; color: #FFFFFF; }
+.checklist-item.done .check-box { background: var(--success); border-color: var(--success); }
+.check-lbl { display: block; font-size: 12.5px; font-weight: 600; color: var(--text); }
+.checklist-item.done .check-lbl { text-decoration: line-through; color: var(--success); }
+.check-meta { display: block; font-size: 11px; color: var(--muted); margin-top: 2px; }
+
+.rush-ready-banner {
+  background: var(--success-bg); border: 1px solid var(--success-border); border-left: 5px solid var(--success);
+  border-radius: 10px; padding: 11px 14px; margin-bottom: 12px;
+  display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+}
+.rush-ready-banner strong { display: block; font-size: 13.5px; color: var(--success); }
+.rush-ready-banner span { font-size: 12px; color: var(--text-secondary); }
+.rail-card-success { border-color: var(--success-border); background: var(--success-bg); }
+
+.sched-cell-btn.is-locked { cursor: default; opacity: 0.92; }
+.sched-cell-btn.is-locked:hover { border-color: var(--border); background: var(--surface-subtle); }
+.wo-row-click { cursor: pointer; }
+.wo-row-click:hover td { background: var(--surface-hover); }
+
+.dnr-card { background: var(--surface); border: 1px solid var(--critical-border); border-left: 4px solid var(--critical); border-radius: 11px; padding: 14px 16px; }
+.dnr-card.is-lifted { border-color: var(--border); border-left-color: var(--success); opacity: 0.78; }
+.subtab-count.warn { background: var(--critical); color: #FFFFFF; }
+
+@media (max-width: 720px) {
+  .supply-grid, .checklist-grid { grid-template-columns: 1fr; }
+}
