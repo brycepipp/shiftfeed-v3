@@ -368,6 +368,99 @@
         room: 'Parking Lot', shift: 'Evening (3–11)', authorId: 'u_tanna', createdAt: isoOffset(4, 15, 0), pinned: true, archived: false, reminderDate: '',
         attachments: [], reactions: { ack: ['u_tanna'] }, readBy: ['u_tanna', 'u_cousin'], comments: [], editHistory: []
       }
+    ],
+
+    /* ===== Access & Feeds Customization Definitions (Manager Panel) ===== */
+    moduleDefs: [
+      { key: 'book',         label: 'The Book',           desc: 'Date-tab binder view for daily shift logs' },
+      { key: 'feed',         label: 'Shift Feed',         desc: 'Searchable stream, KPI cards & filters' },
+      { key: 'upcoming',     label: 'Reminders',          desc: 'Scheduled follow-ups & VIP arrivals' },
+      { key: 'rooms',        label: 'Room History',       desc: 'Chronological notes grouped by room #' },
+      { key: 'dnr',          label: 'DNR List',           desc: 'Shared Do Not Rent registry across all 3 hotels' },
+      { key: 'housekeeping', label: 'Housekeeping Board', desc: 'Live room status board & 1-tap cleaning flow' },
+      { key: 'scheduling',   label: 'Shift Scheduling',   desc: 'Weekly front-desk, audit & HK roster' },
+      { key: 'maintenance',  label: 'Maintenance Queue',  desc: 'Work orders, supply requests & repair photos' },
+      { key: 'manager',      label: 'Manager Panel',      desc: 'Compliance audit, coaching log & access controls' }
+    ],
+    capDefs: [
+      { key: 'allProperties',    label: 'All-Property Access',       desc: 'Switch freely between all managed hotels' },
+      { key: 'viewReadReceipts', label: 'View Read Receipts',        desc: 'See who has and has not read shift entries' },
+      { key: 'editSchedule',     label: 'Edit Weekly Schedule',      desc: 'Assign or swap staff shifts on the roster' },
+      { key: 'manageRooms',      label: 'Manage Housekeeping Board', desc: 'Assign cleaners, delete rooms & start new day' }
+    ],
+    feedDefs: [
+      { key: 'frontDeskNotes',     label: 'Front Desk Notes (Last 24h)',     desc: 'Routine FYI & Follow-Up handoff entries' },
+      { key: 'maintenanceTickets', label: 'Maintenance & Supply Tickets',    desc: 'Push open work orders & restock requests to Catch-Up' },
+      { key: 'rushRooms',          label: 'Rush / Early-Arrival Rooms Ready', desc: 'Show live alert & banner when a Rush room turns Clean' },
+      { key: 'hkDirectives',       label: 'Housekeeping Directives & Notes', desc: 'Housekeeping-category log notes in Catch-Up' },
+      { key: 'cleanRooms',         label: 'Routine Clean Room Updates',      desc: 'Every standard room flip to Clean (off by default)' }
+    ],
+
+    /* ===== Patch Notes & Version History (v1.0 -> v3.1) ===== */
+    patchNotes: [
+      {
+        version: '3.1',
+        badge: 'Latest',
+        title: 'Housekeeping Overhaul, Ops Sync & Custom Access',
+        summary: 'Major housekeeping upgrade, automatic cross-module syncing between rooms and maintenance, shared DNR registry, full per-employee access and Catch-Up feed customization, and this version history menu.',
+        changes: [
+          'Housekeeping 1-tap workflow: Start Cleaning -> Send to Inspect -> Mark Clean, plus Do Not Disturb (DND) status and fixed In Progress KPI filtering.',
+          'Real per-hotel cleaner accounts (Maria L. 7777, Hannah P. 8888, Carla M. 9999) that auto-land on My Rooms; Lead account Rosa G. (6666).',
+          'Added EN / ES language toggle, Floor/Staff/Search filters, Edit Room modal, Restock / Supplies request modal, 1-click Lost & Found pre-fill, printable attendant cart sheet, and Start New Day reset.',
+          'Cross-module sync: marking a room Out of Order prompts a Maintenance Work Order; completing an OOO ticket prompts flipping the room back to Dirty; marking a Rush room Clean posts a live Rush Room Ready banner.',
+          'Added shared 3-hotel DNR List tab, inline Book search, collapsible 4-item Shift-Close Checklist, clickable Maintenance Work Order drawer (cost, photos, updates), locked Scheduling (View Only + 4th Housekeeping row + inline hotel picker), Author/Admin edit guard on notes, Compliance role filter, and hotel selector inside Contacts.',
+          'Manager Panel -> Access & Feeds: Owner and Admin can toggle every employee\'s visible tabs/modules, special permissions, and Catch-Up notification feeds (route maintenance/supply tickets straight to cousin, control Rush/Clean room alerts, apply 1-click role presets, and preview as any user).',
+          'Top-left menu icon now opens this full Patch Notes & Version History dialog.'
+        ]
+      },
+      {
+        version: '3.0',
+        badge: 'Suite Release',
+        title: 'ShiftFeed Hospitality Operations Suite',
+        summary: 'Redesigned ShiftFeed into a clean, corporate hospitality suite connecting communications, housekeeping, scheduling, maintenance, and management inside one cohesive shell.',
+        changes: [
+          'New Royal Navy and Royal Blue professional layout with inline SVG icons and zero emoji clutter.',
+          'Adopted Concept 1 interlocking "S" ShiftFeed logo with the Workspace Module Switcher dropdown directly underneath.',
+          'Added Housekeeping Board, Weekly Shift Scheduling (auto hours + open-shift alerts), and Maintenance Work Order queue.',
+          'Added right-side Live Operations Rail showing Room Readiness %, active tickets, shift gaps, priority alerts, and key contacts.',
+          'Renamed Tanna\'s Grudge Book to the executive Manager Panel (Owner & Admin restricted) with portfolio overview, compliance, coaching log, and team administration.'
+        ]
+      },
+      {
+        version: '2.1',
+        badge: 'Rebrand',
+        title: 'The Book, Smart Catch-Up & ShiftFeed Rebrand',
+        summary: 'Rebranded DeskBook to ShiftFeed, introduced the binder-style Book view for non-technical staff, and locked down multi-hotel privacy and catch-up rules.',
+        changes: [
+          'Added The Book as the default landing tab with left-side date tabs modeled after the physical front-desk binder.',
+          'Strict hotel isolation: front-desk staff only see their assigned hotel; only Owner and Admin see all properties.',
+          'Read receipts restricted strictly to Owner and Admin; removed Mark All Seen and manual Mark as Read buttons so opening an entry marks it read automatically.',
+          'Streamlined to exactly 4 severities with Smart Catch-Up rules: Follow-Up & FYI (24h), Critical (7d), and Owner Directives (auto-pinned until Admin removes, stays in Catch-Up until opened). Removed vacation mode.'
+        ]
+      },
+      {
+        version: '2.0',
+        badge: 'Major Update',
+        title: 'Multi-Property Ops, PIN Login & Owner Dashboard',
+        summary: 'Expanded the prototype to manage multiple hotels simultaneously with individual staff PIN logins, compliance tracking, and richer incident documentation.',
+        changes: [
+          'Added multi-property support for Best Western, The Helgeson, and Kamiah Hotel, plus ability to add custom properties.',
+          'Added 4-digit PIN account switching with Owner, Admin, and Front Desk roles (preserving literal username "cousin").',
+          'Added Owner read-receipt compliance audit, private staff accountability log with reusable templates, and Google Sheets CSV export.',
+          'Added photo attachments with zoom lightbox, browser voice dictation, printable PDF incident reports, scheduled Reminders, Room History, and Key Contacts.'
+        ]
+      },
+      {
+        version: '1.0',
+        badge: 'Foundation',
+        title: 'Original DeskBook Logbook Prototype',
+        summary: 'The first digital replacement for the physical front-desk book, built around fast logging and shift-to-shift readability.',
+        changes: [
+          'Created the core digital shift logbook so incoming staff can read past incidents (such as license plates and police reports) without flipping through paper pages.',
+          'Added severity levels, categories, custom personal tags, and status tracking (Open, In Progress, Resolved).',
+          'Added follow-up comment threads under each entry, quick status acknowledgements, and date/keyword sorting and filtering.'
+        ]
+      }
     ]
   };
 })();
