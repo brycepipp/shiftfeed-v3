@@ -1,4 +1,4 @@
-/* ShiftFeed 3.0 — Professional Hospitality Operations Seed Data (Zero Emoji Clutter) */
+/* ShiftFeed 3.1 — Professional Hospitality Operations Seed Data (Zero Emoji Clutter) */
 (function () {
   function isoHoursAgo(h) { return new Date(Date.now() - h * 3600 * 1000).toISOString(); }
   function isoOffset(daysAgo, hour, minute) {
@@ -73,8 +73,11 @@
       { id: 'u_marcus', name: 'Marcus T.', role: 'Front Desk (Evening)', isOwner: false, isAdmin: false, pin: '2222', avatar: 'MT', color: '#B45309', propertyId: 'prop_bw' },
       { id: 'u_elena', name: 'Elena R.', role: 'Night Audit', isOwner: false, isAdmin: false, pin: '3333', avatar: 'ER', color: '#4338CA', propertyId: 'prop_bw' },
       { id: 'u_rosa', name: 'Rosa G.', role: 'Housekeeping Lead', isOwner: false, isAdmin: false, pin: '6666', avatar: 'RG', color: '#0F766E', propertyId: 'prop_bw' },
+      { id: 'u_maria', name: 'Maria L.', role: 'Housekeeping', isOwner: false, isAdmin: false, pin: '7777', avatar: 'ML', color: '#0D9488', propertyId: 'prop_bw' },
       { id: 'u_diane', name: 'Diane K.', role: 'Front Desk', isOwner: false, isAdmin: false, pin: '4444', avatar: 'DK', color: '#6D28D9', propertyId: 'prop_helgeson' },
-      { id: 'u_trevor', name: 'Trevor B.', role: 'Front Desk', isOwner: false, isAdmin: false, pin: '5555', avatar: 'TB', color: '#047857', propertyId: 'prop_kamiah' }
+      { id: 'u_carla', name: 'Carla M.', role: 'Housekeeping', isOwner: false, isAdmin: false, pin: '9999', avatar: 'CM', color: '#7C3AED', propertyId: 'prop_helgeson' },
+      { id: 'u_trevor', name: 'Trevor B.', role: 'Front Desk', isOwner: false, isAdmin: false, pin: '5555', avatar: 'TB', color: '#047857', propertyId: 'prop_kamiah' },
+      { id: 'u_hannah', name: 'Hannah P.', role: 'Housekeeping', isOwner: false, isAdmin: false, pin: '8888', avatar: 'HP', color: '#059669', propertyId: 'prop_kamiah' }
     ],
 
     severities: {
@@ -146,66 +149,108 @@
       }
     ],
 
-    /* Housekeeping Rooms */
+    /* Housekeeping Rooms & Bilingual Labels */
     housekeepingStatuses: {
       clean:       { key: 'clean',       label: 'Clean' },
       dirty:       { key: 'dirty',       label: 'Dirty' },
       in_progress: { key: 'in_progress', label: 'Cleaning' },
       inspecting:  { key: 'inspecting',  label: 'Inspecting' },
+      dnd:         { key: 'dnd',         label: 'Do Not Disturb' },
       ooo:         { key: 'ooo',         label: 'Out of Order' }
     },
-    housekeepers: ['Unassigned', 'Rosa G.', 'Maria L.', 'Hannah P.', 'David R.'],
+    hkI18n: {
+      en: {
+        clean: 'Clean', dirty: 'Dirty', in_progress: 'Cleaning', inspecting: 'Inspecting', dnd: 'DND', ooo: 'Out of Order',
+        startClean: 'Start Cleaning', sendInspect: 'Send to Inspect', markClean: 'Mark Clean', markDirty: 'Mark Dirty',
+        dndBtn: 'DND', rushBadge: 'Rush / Early Arrival', flagRush: 'Flag Rush', clearRush: 'Clear Rush',
+        lostFound: 'Lost & Found', maint: 'Maintenance', edit: 'Edit',
+        myRooms: 'My Rooms', allRooms: 'All Rooms', allFloors: 'All Floors',
+        supplies: 'Restock / Supplies', printSheet: 'Print Sheet', newDay: 'Start New Day',
+        boardTitle: 'Live Room Status Board',
+        boardSub: 'One-tap status updates, dynamic per-hotel staff assignments, printable cart sheets, and direct Maintenance & Lost & Found links.'
+      },
+      es: {
+        clean: 'Limpia', dirty: 'Sucia', in_progress: 'Limpiando', inspecting: 'Inspección', dnd: 'No Molestar', ooo: 'Fuera de Servicio',
+        startClean: 'Empezar', sendInspect: 'A Inspección', markClean: 'Marcar Limpia', markDirty: 'Marcar Sucia',
+        dndBtn: 'No Molestar', rushBadge: 'Urgente / Llegada', flagRush: 'Urgente', clearRush: 'Quitar Urgente',
+        lostFound: 'Objetos Perdidos', maint: 'Mantenimiento', edit: 'Editar',
+        myRooms: 'Mis Cuartos', allRooms: 'Todos los Cuartos', allFloors: 'Todos los Pisos',
+        supplies: 'Suministros', printSheet: 'Imprimir Hoja', newDay: 'Nuevo Día',
+        boardTitle: 'Tablero de Limpieza en Vivo',
+        boardSub: 'Actualizaciones en un toque, asignación por hotel, hoja imprimible y reportes directos de mantenimiento y objetos perdidos.'
+      }
+    },
+    supplyItems: ['Bath Towels', 'Hand Towels / Washcloths', 'Bed Sheets & Pillowcases', 'Soap / Shampoo Amenities', 'Toilet Paper & Tissues', 'Coffee / Cups / Napkins', 'Trash Bags & Cleaning Spray'],
     rooms: [
       { id: 'rm_bw_101', propertyId: 'prop_bw', number: '101', type: 'Double Queen', status: 'clean', stayType: 'Vacant', assignee: 'Rosa G.', rush: false, note: 'Inspected and ready for check-in.' },
       { id: 'rm_bw_102', propertyId: 'prop_bw', number: '102', type: 'King Suite', status: 'dirty', stayType: 'Checkout', assignee: 'Maria L.', rush: true, note: 'Early arrival requested for 1:30 PM.' },
-      { id: 'rm_bw_103', propertyId: 'prop_bw', number: '103', type: 'Double Queen', status: 'in_progress', stayType: 'Checkout', assignee: 'Hannah P.', rush: false, note: 'Linens stripped, bathroom underway.' },
+      { id: 'rm_bw_103', propertyId: 'prop_bw', number: '103', type: 'Double Queen', status: 'in_progress', stayType: 'Checkout', assignee: 'Rosa G.', rush: false, note: 'Linens stripped, bathroom underway.' },
       { id: 'rm_bw_104', propertyId: 'prop_bw', number: '104', type: 'King ADA', status: 'inspecting', stayType: 'Checkout', assignee: 'Rosa G.', rush: true, note: 'Awaiting final supervisor check.' },
-      { id: 'rm_bw_204', propertyId: 'prop_bw', number: '204', type: 'King Standard', status: 'clean', stayType: 'Stayover', assignee: 'Maria L.', rush: false, note: 'Guest requested extra towels (incident log active).' },
+      { id: 'rm_bw_204', propertyId: 'prop_bw', number: '204', type: 'King Standard', status: 'dnd', stayType: 'Stayover', assignee: 'Maria L.', rush: false, note: 'DND sign posted at 10:15 AM — extra towels requested.' },
       { id: 'rm_bw_214', propertyId: 'prop_bw', number: '214', type: 'King Standard', status: 'ooo', stayType: 'OOO', assignee: 'Unassigned', rush: false, note: 'Held for PTAC blower fan noise — WO #201.' },
-      { id: 'rm_bw_218', propertyId: 'prop_bw', number: '218', type: 'King Standard', status: 'clean', stayType: 'Stayover', assignee: 'Hannah P.', rush: false, note: 'Relocated guest from Room 214.' },
+      { id: 'rm_bw_218', propertyId: 'prop_bw', number: '218', type: 'King Standard', status: 'clean', stayType: 'Stayover', assignee: 'Maria L.', rush: false, note: 'Relocated guest from Room 214.' },
       { id: 'rm_bw_301', propertyId: 'prop_bw', number: '301', type: 'Bridal King', status: 'dirty', stayType: 'Early Arrival', assignee: 'Rosa G.', rush: true, note: 'Johnson wedding block — welcome bag after clean.' },
       { id: 'rm_bw_302', propertyId: 'prop_bw', number: '302', type: 'Double Queen', status: 'clean', stayType: 'Vacant', assignee: 'Maria L.', rush: false, note: 'Johnson wedding block.' },
       { id: 'rm_bw_305', propertyId: 'prop_bw', number: '305', type: 'Double Queen', status: 'dirty', stayType: 'Checkout', assignee: 'Unassigned', rush: false, note: 'Slow drain reported — see maintenance.' },
-      { id: 'rm_th_101', propertyId: 'prop_helgeson', number: '101', type: 'Historic Queen', status: 'clean', stayType: 'Vacant', assignee: 'Rosa G.', rush: false, note: '' },
-      { id: 'rm_th_204', propertyId: 'prop_helgeson', number: '204', type: 'Boutique King', status: 'dirty', stayType: 'Checkout', assignee: 'Maria L.', rush: false, note: '' },
-      { id: 'rm_th_302', propertyId: 'prop_helgeson', number: '302', type: 'Corner Suite', status: 'inspecting', stayType: 'Early Arrival', assignee: 'Rosa G.', rush: true, note: 'VIP anniversary basket approved.' },
+      { id: 'rm_th_101', propertyId: 'prop_helgeson', number: '101', type: 'Historic Queen', status: 'clean', stayType: 'Vacant', assignee: 'Carla M.', rush: false, note: '' },
+      { id: 'rm_th_204', propertyId: 'prop_helgeson', number: '204', type: 'Boutique King', status: 'dirty', stayType: 'Checkout', assignee: 'Carla M.', rush: false, note: '' },
+      { id: 'rm_th_302', propertyId: 'prop_helgeson', number: '302', type: 'Corner Suite', status: 'inspecting', stayType: 'Early Arrival', assignee: 'Carla M.', rush: true, note: 'VIP anniversary basket approved.' },
       { id: 'rm_kh_105', propertyId: 'prop_kamiah', number: '105', type: 'River Queen', status: 'clean', stayType: 'Stayover', assignee: 'Hannah P.', rush: false, note: 'Fishing guide group.' },
       { id: 'rm_kh_108', propertyId: 'prop_kamiah', number: '108', type: 'King Standard', status: 'dirty', stayType: 'Checkout', assignee: 'Unassigned', rush: false, note: 'Verify extension billing before turning.' },
       { id: 'rm_kh_110', propertyId: 'prop_kamiah', number: '110', type: 'Double Queen', status: 'clean', stayType: 'Vacant', assignee: 'Hannah P.', rush: false, note: '' }
     ],
 
-    /* Shift Scheduling (7-day roster × 3 shifts) */
+    /* Shift Scheduling (7-day roster × 4 shifts including Housekeeping) */
     days: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'],
     shiftSlots: [
-      { key: 'morning', label: 'Morning', hours: '7:00 AM – 3:00 PM', len: 8 },
-      { key: 'evening', label: 'Evening', hours: '3:00 PM – 11:00 PM', len: 8 },
-      { key: 'night',   label: 'Night Audit', hours: '11:00 PM – 7:00 AM', len: 8 }
+      { key: 'morning',      label: 'Morning',      hours: '7:00 AM – 3:00 PM', len: 8 },
+      { key: 'evening',      label: 'Evening',      hours: '3:00 PM – 11:00 PM', len: 8 },
+      { key: 'night',        label: 'Night Audit',  hours: '11:00 PM – 7:00 AM', len: 8 },
+      { key: 'housekeeping', label: 'Housekeeping', hours: '8:30 AM – 4:30 PM', len: 8 }
     ],
     schedules: {
       prop_bw: {
-        morning: ['u_sarah', 'u_sarah', 'u_sarah', 'u_sarah', 'u_sarah', 'u_cousin', ''],
-        evening: ['u_marcus', 'u_marcus', 'u_marcus', 'u_marcus', '', 'u_marcus', 'u_sarah'],
-        night:   ['u_elena', 'u_elena', 'u_elena', 'u_elena', 'u_elena', 'u_elena', 'u_elena']
+        morning:      ['u_sarah', 'u_sarah', 'u_sarah', 'u_sarah', 'u_sarah', 'u_cousin', ''],
+        evening:      ['u_marcus', 'u_marcus', 'u_marcus', 'u_marcus', '', 'u_marcus', 'u_sarah'],
+        night:        ['u_elena', 'u_elena', 'u_elena', 'u_elena', 'u_elena', 'u_elena', 'u_elena'],
+        housekeeping: ['u_rosa', 'u_rosa', 'u_maria', 'u_rosa', 'u_maria', 'u_rosa', '']
       },
       prop_helgeson: {
-        morning: ['u_diane', 'u_diane', 'u_diane', 'u_diane', 'u_diane', 'u_cousin', 'u_diane'],
-        evening: ['u_cousin', 'u_diane', 'u_cousin', 'u_diane', 'u_diane', '', 'u_cousin'],
-        night:   ['u_elena', 'u_elena', 'u_elena', 'u_elena', 'u_elena', 'u_elena', 'u_elena']
+        morning:      ['u_diane', 'u_diane', 'u_diane', 'u_diane', 'u_diane', 'u_cousin', 'u_diane'],
+        evening:      ['u_cousin', 'u_diane', 'u_cousin', 'u_diane', 'u_diane', '', 'u_cousin'],
+        night:        ['u_elena', 'u_elena', 'u_elena', 'u_elena', 'u_elena', 'u_elena', 'u_elena'],
+        housekeeping: ['u_carla', 'u_carla', 'u_carla', 'u_carla', 'u_carla', 'u_carla', '']
       },
       prop_kamiah: {
-        morning: ['u_trevor', 'u_trevor', 'u_trevor', 'u_trevor', 'u_trevor', 'u_trevor', ''],
-        evening: ['u_trevor', 'u_cousin', 'u_trevor', 'u_cousin', 'u_trevor', 'u_cousin', 'u_trevor'],
-        night:   ['u_cousin', 'u_trevor', 'u_cousin', 'u_trevor', 'u_cousin', 'u_trevor', 'u_cousin']
+        morning:      ['u_trevor', 'u_trevor', 'u_trevor', 'u_trevor', 'u_trevor', 'u_trevor', ''],
+        evening:      ['u_trevor', 'u_cousin', 'u_trevor', 'u_cousin', 'u_trevor', 'u_cousin', 'u_trevor'],
+        night:        ['u_cousin', 'u_trevor', 'u_cousin', 'u_trevor', 'u_cousin', 'u_trevor', 'u_cousin'],
+        housekeeping: ['u_hannah', 'u_hannah', 'u_hannah', 'u_hannah', 'u_hannah', 'u_hannah', '']
       }
     },
 
-    /* Maintenance Work Orders */
+    /* Maintenance Work Orders (with Cost, Photos, and Update Log) */
     workOrders: [
-      { id: 'wo_201', propertyId: 'prop_bw', room: '214', title: 'PTAC blower fan rattling loudly', priority: 'High', status: 'open', vendor: 'Valley HVAC', reportedBy: 'Marcus T.', createdAt: isoHoursAgo(2), notes: 'Room held OOO in PMS. Guest moved to Room 218. Inspect fan bearing tomorrow morning.' },
-      { id: 'wo_202', propertyId: 'prop_bw', room: 'Lobby', title: 'South entrance sliding door sensor intermittent', priority: 'High', status: 'in_progress', vendor: 'Northstar Door Co.', reportedBy: 'cousin', createdAt: isoOffset(3, 16, 15), notes: 'Part on order. Reset wall switch if door sticks half-open.' },
-      { id: 'wo_203', propertyId: 'prop_bw', room: '305', title: 'Slow bathroom sink drain', priority: 'Normal', status: 'open', vendor: 'In-House', reportedBy: 'Rosa G.', createdAt: isoHoursAgo(9), notes: 'Reported during morning checkout strip.' },
-      { id: 'wo_204', propertyId: 'prop_helgeson', room: 'Mechanical', title: 'Boiler pressure gauge oscillating 14–19 PSI', priority: 'High', status: 'in_progress', vendor: 'Valley Heating', reportedBy: 'cousin', createdAt: isoHoursAgo(6), notes: 'Technician scheduled tomorrow 9–11 AM. Log reading once per shift.' },
-      { id: 'wo_205', propertyId: 'prop_kamiah', room: 'Hallway', title: 'Ice machine water filter due for replacement', priority: 'Low', status: 'completed', vendor: 'Clearwater Plumbing', reportedBy: 'Trevor B.', createdAt: isoOffset(2, 11, 0), notes: 'Filter swapped and flushed. Normal production restored.' }
+      { id: 'wo_201', propertyId: 'prop_bw', room: '214', title: 'PTAC blower fan rattling loudly', priority: 'High', status: 'open', vendor: 'Valley HVAC', cost: '$185.00 est.', reportedBy: 'Marcus T.', createdAt: isoHoursAgo(2), notes: 'Room held OOO in PMS. Guest moved to Room 218. Inspect fan bearing tomorrow morning.', attachments: [], updates: [{ id: 'wou_1', author: 'cousin', at: isoHoursAgo(1.5), text: 'Called Valley HVAC — technician confirmed arrival 9:00 AM.' }] },
+      { id: 'wo_202', propertyId: 'prop_bw', room: 'Lobby', title: 'South entrance sliding door sensor intermittent', priority: 'High', status: 'in_progress', vendor: 'Northstar Door Co.', cost: '$320.00 est.', reportedBy: 'cousin', createdAt: isoOffset(3, 16, 15), notes: 'Part on order. Reset wall switch if door sticks half-open.', attachments: [], updates: [] },
+      { id: 'wo_203', propertyId: 'prop_bw', room: '305', title: 'Slow bathroom sink drain', priority: 'Normal', status: 'open', vendor: 'In-House', cost: '', reportedBy: 'Rosa G.', createdAt: isoHoursAgo(9), notes: 'Reported during morning checkout strip.', attachments: [], updates: [] },
+      { id: 'wo_204', propertyId: 'prop_helgeson', room: 'Mechanical', title: 'Boiler pressure gauge oscillating 14–19 PSI', priority: 'High', status: 'in_progress', vendor: 'Valley Heating', cost: '$240.00 est.', reportedBy: 'cousin', createdAt: isoHoursAgo(6), notes: 'Technician scheduled tomorrow 9–11 AM. Log reading once per shift.', attachments: [], updates: [] },
+      { id: 'wo_205', propertyId: 'prop_kamiah', room: 'Hallway', title: 'Ice machine water filter due for replacement', priority: 'Low', status: 'completed', vendor: 'Clearwater Plumbing', cost: '$65.00', reportedBy: 'Trevor B.', createdAt: isoOffset(2, 11, 0), notes: 'Filter swapped and flushed. Normal production restored.', attachments: [], updates: [] }
+    ],
+
+    /* Shared Do Not Rent (DNR) Registry — Visible Across ALL 3 Properties */
+    dnrList: [
+      { id: 'dnr_1', guestName: 'Kyle Henderson', propertyId: 'prop_bw', dateAdded: dateOnlyOffset(-18), addedBy: 'Tanna', reason: 'Extensive bathroom tile damage and refusal to vacate after noise warnings. Police escorted off property.', active: true },
+      { id: 'dnr_2', guestName: 'Brenda Vance', propertyId: 'prop_helgeson', dateAdded: dateOnlyOffset(-42), addedBy: 'cousin', reason: 'Unresolved chargeback dispute totaling $412 across two weekend stays. Do not extend credit or cash rentals.', active: true },
+      { id: 'dnr_3', guestName: 'Derek Shaw', propertyId: 'prop_kamiah', dateAdded: dateOnlyOffset(-7), addedBy: 'Trevor B.', reason: 'Repeated smoking inside non-smoking Room 108 and hostile behavior toward front desk staff.', active: true }
+    ],
+
+    /* Quick 4-Item Shift-Close Checklist (Inside The Book) */
+    shiftChecklistItems: [
+      'Reviewed Catch-Up notes & Owner Directives',
+      'Cash drawer & terminal batch balanced',
+      'Master keys, radio & lobby doors checked',
+      'Urgent housekeeping / maintenance handed off'
     ],
 
     /* Shift Communication Logs (Clean Professional Copy — Zero Emojis) */
