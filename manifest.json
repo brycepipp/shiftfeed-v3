@@ -1,0 +1,17 @@
+{
+  "name": "ShiftFeed — Hospitality Operations Suite",
+  "short_name": "ShiftFeed",
+  "description": "Front-desk shift communications, housekeeping, shift scheduling, and maintenance work orders for hotels.",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#001F47",
+  "theme_color": "#1D4ED8",
+  "icons": [
+    {
+      "src": "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 192 192'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0%25' stop-color='%23003B73'/%3E%3Cstop offset='100%25' stop-color='%231D4ED8'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='192' height='192' rx='42' fill='url(%23g)'/%3E%3Cpath d='M126 60H86a20 20 0 0 0 0 40h20a20 20 0 0 1 0 40H66' stroke='%23FFFFFF' stroke-width='15' stroke-linecap='round' fill='none'/%3E%3Cpath d='M114 44l18 16-18 16' stroke='%23FFFFFF' stroke-width='13' stroke-linecap='round' stroke-linejoin='round' fill='none'/%3E%3Cpath d='M78 124l-18 16 18 16' stroke='%23FFFFFF' stroke-width='13' stroke-linecap='round' stroke-linejoin='round' fill='none'/%3E%3C/svg%3E",
+      "sizes": "192x192",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}
