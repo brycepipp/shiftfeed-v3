@@ -53,6 +53,9 @@
       dnrList: clone(d.dnrList),
       shiftChecklists: {},
       rushAlerts: [],
+      cleanRoomAlerts: [],
+      seenFeedItems: {},
+      selectedAccessUserId: 'u_cousin',
       coachingLogs: clone(d.coachingLogs),
       coachingTemplates: clone(d.coachingTemplates),
       draft: null
@@ -62,17 +65,112 @@
   function isHousekeepingUser(u) {
     return !!(u && String(u.role || '').toLowerCase().indexOf('housekeeping') !== -1);
   }
+  function isMaintenanceUser(u) {
+    return !!(u && String(u.role || '').toLowerCase().indexOf('maintenance') !== -1);
+  }
+  function buildPresetAccess(presetKey) {
+    if (presetKey === 'admin' || presetKey === 'owner') {
+      return {
+        modules: { book: true, feed: true, upcoming: true, rooms: true, dnr: true, housekeeping: true, scheduling: true, maintenance: true, manager: true },
+        caps: { allProperties: true, viewReadReceipts: true, editSchedule: true, manageRooms: true },
+        feedPrefs: { frontDeskNotes: true, maintenanceTickets: true, rushRooms: true, hkDirectives: true, cleanRooms: false }
+      };
+    }
+    if (presetKey === 'housekeeping_lead') {
+      return {
+        modules: { book: true, feed: false, upcoming: false, rooms: false, dnr: false, housekeeping: true, scheduling: true, maintenance: true, manager: false },
+        caps: { allProperties: false, viewReadReceipts: false, editSchedule: false, manageRooms: true },
+        feedPrefs: { frontDeskNotes: false, maintenanceTickets: false, rushRooms: false, hkDirectives: true, cleanRooms: false }
+      };
+    }
+    if (presetKey === 'housekeeping') {
+      return {
+        modules: { book: true, feed: false, upcoming: false, rooms: false, dnr: false, housekeeping: true, scheduling: true, maintenance: true, manager: false },
+        caps: { allProperties: false, viewReadReceipts: false, editSchedule: false, manageRooms: false },
+        feedPrefs: { frontDeskNotes: false, maintenanceTickets: false, rushRooms: false, hkDirectives: true, cleanRooms: false }
+      };
+    }
+    if (presetKey === 'maintenance') {
+      return {
+        modules: { book: true, feed: true, upcoming: true, rooms: true, dnr: false, housekeeping: true, scheduling: true, maintenance: true, manager: false },
+        caps: { allProperties: false, viewReadReceipts: false, editSchedule: false, manageRooms: false },
+        feedPrefs: { frontDeskNotes: true, maintenanceTickets: true, rushRooms: false, hkDirectives: true, cleanRooms: false }
+      };
+    }
+    return {
+      modules: { book: true, feed: true, upcoming: true, rooms: true, dnr: true, housekeeping: true, scheduling: true, maintenance: true, manager: false },
+      caps: { allProperties: false, viewReadReceipts: false, editSchedule: false, manageRooms: false },
+      feedPrefs: { frontDeskNotes: true, maintenanceTickets: false, rushRooms: true, hkDirectives: false, cleanRooms: false }
+    };
+  }
+  function buildDefaultAccessForUser(u) {
+    if (!u) return buildPresetAccess('front_desk');
+    if (u.isOwner || u.isAdmin) return buildPresetAccess('admin');
+    var role = String(u.role || '').toLowerCase();
+    if (role.indexOf('housekeeping') !== -1) {
+      return buildPresetAccess(role.indexOf('lead') !== -1 ? 'housekeeping_lead' : 'housekeeping');
+    }
+    if (role.indexOf('maintenance') !== -1) return buildPresetAccess('maintenance');
+    return buildPresetAccess('front_desk');
+  }
+  function getUserConfig(u) {
+    u = u || getActiveUser();
+    var defs = buildDefaultAccessForUser(u);
+    var ua = (u && u.access) || {};
+    var uf = (u && u.feedPrefs) || {};
+    var cfg = {
+      modules: Object.assign({}, defs.modules, ua.modules || {}),
+      caps: Object.assign({}, defs.caps, ua.caps || {}),
+      feedPrefs: Object.assign({}, defs.feedPrefs, uf)
+    };
+    if (u && u.isOwner) {
+      cfg.modules.manager = true;
+      cfg.caps.allProperties = true;
+      cfg.caps.viewReadReceipts = true;
+    }
+    return cfg;
+  }
+  function userHasCommTab(tab, u) {
+    var cfg = getUserConfig(u || getActiveUser());
+    return !!cfg.modules[tab];
+  }
+  function userHasModule(mod, u) {
+    var cfg = getUserConfig(u || getActiveUser());
+    if (mod === 'communications') {
+      return ['book', 'feed', 'upcoming', 'rooms', 'dnr'].some(function (t) { return !!cfg.modules[t]; });
+    }
+    if (mod === 'manager') {
+      return !!(u ? (u.isOwner || u.isAdmin || cfg.modules.manager) : (isAdminOrOwner() || cfg.modules.manager));
+    }
+    return !!cfg.modules[mod];
+  }
+  function getFirstAllowedCommTab(u) {
+    var tabs = ['book', 'feed', 'upcoming', 'rooms', 'dnr'];
+    for (var i = 0; i < tabs.length; i++) if (userHasCommTab(tabs[i], u)) return tabs[i];
+    return 'book';
+  }
+  function getFirstAllowedModule(u) {
+    var mods = ['communications', 'housekeeping', 'maintenance', 'scheduling', 'manager'];
+    for (var i = 0; i < mods.length; i++) if (userHasModule(mods[i], u)) return mods[i];
+    return 'communications';
+  }
 
   function enforceUserScope(st) {
     var au = st.users.filter(function (u) { return u.id === st.activeUserId; })[0] || st.users[0];
     if (!au) return;
     st.activeUserId = au.id;
+    var cfg = getUserConfig(au);
     var priv = !!(au.isOwner || au.isAdmin);
-    if (!priv) {
+    if (!priv && !cfg.caps.allProperties) {
       st.activePropertyId = (au.propertyId && au.propertyId !== 'all') ? au.propertyId : st.properties[0].id;
       st.schedPropertyId = st.activePropertyId;
-      if (st.activeModule === 'manager') st.activeModule = 'communications';
       if (st.filters && st.filters.status === 'archived') st.filters.status = 'all';
+    }
+    if (!userHasModule(st.activeModule, au)) {
+      st.activeModule = getFirstAllowedModule(au);
+    }
+    if (st.activeModule === 'communications' && !userHasCommTab(st.commTab, au)) {
+      st.commTab = getFirstAllowedCommTab(au);
     }
   }
 
@@ -86,6 +184,9 @@
         filters: Object.assign(defaultFilters(), parsed.filters || {}),
         coachingFilters: Object.assign(defs.coachingFilters, parsed.coachingFilters || {})
       });
+      merged.seenFeedItems = merged.seenFeedItems || {};
+      merged.cleanRoomAlerts = Array.isArray(merged.cleanRoomAlerts) ? merged.cleanRoomAlerts : [];
+      merged.selectedAccessUserId = merged.selectedAccessUserId || 'u_cousin';
       enforceUserScope(merged);
       return merged;
     } catch (e) { return defs; }
@@ -104,13 +205,14 @@
   function getUserById(id) { return state.users.filter(function (u) { return u.id === id; })[0] || null; }
   function getActiveUser() { return getUserById(state.activeUserId) || state.users[0]; }
   function isAdminOrOwner() { var u = getActiveUser(); return !!(u && (u.isOwner || u.isAdmin)); }
+  function canAccessManager() { return isAdminOrOwner() || !!getUserConfig(getActiveUser()).modules.manager; }
   function isHousekeepingLeadOrAdmin() {
     var u = getActiveUser();
-    return isAdminOrOwner() || !!(u && String(u.role || '').toLowerCase().indexOf('lead') !== -1);
+    return isAdminOrOwner() || !!getUserConfig(u).caps.manageRooms || !!(u && String(u.role || '').toLowerCase().indexOf('lead') !== -1);
   }
-  function canSeeAllProperties() { return isAdminOrOwner(); }
-  function canSeeReadReceipts() { return isAdminOrOwner(); }
-  function canEditSchedule() { return isAdminOrOwner(); }
+  function canSeeAllProperties() { return isAdminOrOwner() || !!getUserConfig(getActiveUser()).caps.allProperties; }
+  function canSeeReadReceipts() { return isAdminOrOwner() || !!getUserConfig(getActiveUser()).caps.viewReadReceipts; }
+  function canEditSchedule() { return isAdminOrOwner() || !!getUserConfig(getActiveUser()).caps.editSchedule; }
   function canEditLog(log) { return isAdminOrOwner() || !!(log && log.authorId === state.activeUserId); }
   function getEffectivePropertyId(overrideId) {
     var me = getActiveUser();
@@ -156,6 +258,29 @@
   function isUnreadForCatchUp(log, uid) {
     uid = uid || state.activeUserId;
     return isEligibleForCatchUp(log) && (!log.readBy || log.readBy.indexOf(uid) === -1);
+  }
+  function isFeedItemSeen(itemId, uid) {
+    uid = uid || state.activeUserId;
+    var bucket = state.seenFeedItems && state.seenFeedItems[uid];
+    return !!(bucket && bucket.indexOf(itemId) !== -1);
+  }
+  function markFeedItemSeen(itemId, uid) {
+    uid = uid || state.activeUserId;
+    if (!state.seenFeedItems) state.seenFeedItems = {};
+    if (!state.seenFeedItems[uid]) state.seenFeedItems[uid] = [];
+    if (state.seenFeedItems[uid].indexOf(itemId) === -1) {
+      state.seenFeedItems[uid].push(itemId);
+      save();
+    }
+  }
+  function isLogInUserFeed(log, u) {
+    if (!log) return false;
+    u = u || getActiveUser();
+    if (log.severity === 'per_tanna' || log.severity === 'critical') return true;
+    var cfg = getUserConfig(u);
+    if (log.category === 'Housekeeping') return !!(cfg.feedPrefs.hkDirectives || (u && (u.isOwner || u.isAdmin) && cfg.feedPrefs.frontDeskNotes));
+    if (log.category === 'Maintenance') return !!(cfg.feedPrefs.maintenanceTickets || cfg.feedPrefs.frontDeskNotes);
+    return !!cfg.feedPrefs.frontDeskNotes;
   }
   function getScopedLogs(includeArchived, overridePid) {
     var pid = getEffectivePropertyId(overridePid);
@@ -224,15 +349,44 @@
   }
 
   function getCatchUpLogs(overridePid) {
-    var uid = state.activeUserId, sevMeta = window.ShiftFeedData.severities;
+    var me = getActiveUser(), uid = me ? me.id : state.activeUserId, sevMeta = window.ShiftFeedData.severities;
     return getScopedLogs(true, overridePid)
-      .filter(function (l) { return isUnreadForCatchUp(l, uid); })
+      .filter(function (l) { return isUnreadForCatchUp(l, uid) && isLogInUserFeed(l, me); })
       .sort(function (a, b) {
         var d = (sevMeta[b.severity] ? sevMeta[b.severity].rank : 0) - (sevMeta[a.severity] ? sevMeta[a.severity].rank : 0);
         return d || (new Date(b.createdAt) - new Date(a.createdAt));
       });
   }
-  function getUnreadCount() { return getCatchUpLogs().length; }
+  function getScopedCleanRoomAlerts(overridePid) {
+    var pid = getEffectivePropertyId(overridePid);
+    return (state.cleanRoomAlerts || []).filter(function (a) { return pid === 'all' || a.propertyId === pid; });
+  }
+  function getCatchUpItems(overridePid) {
+    var me = getActiveUser(), uid = me ? me.id : state.activeUserId, cfg = getUserConfig(me);
+    var items = [];
+    getCatchUpLogs(overridePid).forEach(function (l) {
+      items.push({ type: 'log', id: l.id, log: l, createdAt: l.createdAt });
+    });
+    if (cfg.feedPrefs.maintenanceTickets) {
+      getScopedWorkOrders(overridePid).forEach(function (w) {
+        if (w.status !== 'completed' && !isFeedItemSeen(w.id, uid)) {
+          items.push({ type: 'wo', id: w.id, wo: w, createdAt: w.createdAt });
+        }
+      });
+    }
+    if (cfg.feedPrefs.rushRooms) {
+      getScopedRushAlerts(overridePid).forEach(function (a) {
+        if (!isFeedItemSeen(a.id, uid)) items.push({ type: 'rush', id: a.id, alert: a, createdAt: a.createdAt });
+      });
+    }
+    if (cfg.feedPrefs.cleanRooms) {
+      getScopedCleanRoomAlerts(overridePid).forEach(function (c) {
+        if (!isFeedItemSeen(c.id, uid)) items.push({ type: 'clean_room', id: c.id, alert: c, createdAt: c.createdAt });
+      });
+    }
+    return items;
+  }
+  function getUnreadCount() { return getCatchUpItems().length; }
   function getMentions() {
     var me = getActiveUser(); if (!me) return [];
     var n1 = '@' + me.name.toLowerCase(), n2 = '@' + me.name.toLowerCase().split(/\s+/)[0];
@@ -477,6 +631,10 @@
       if (!state.rushAlerts) state.rushAlerts = [];
       state.rushAlerts.unshift({ id: 'ra_' + Date.now(), propertyId: r.propertyId, room: r.number, markedBy: getActiveUser().name, createdAt: new Date().toISOString() });
       if (state.rushAlerts.length > 10) state.rushAlerts.length = 10;
+    } else if (status === 'clean' && prevStatus !== 'clean') {
+      if (!state.cleanRoomAlerts) state.cleanRoomAlerts = [];
+      state.cleanRoomAlerts.unshift({ id: 'cr_' + Date.now() + '_' + Math.floor(Math.random() * 100), propertyId: r.propertyId, room: r.number, markedBy: getActiveUser().name, createdAt: new Date().toISOString() });
+      if (state.cleanRoomAlerts.length > 15) state.cleanRoomAlerts.length = 15;
     }
     save();
     return { room: r, wasRushReady: wasRushReady, becameOoo: status === 'ooo' && prevStatus !== 'ooo' };
@@ -761,21 +919,82 @@
     var p = getPropertyById(pid); if (!p || !p.contacts) return;
     p.contacts = p.contacts.filter(function (c) { return c.id !== cid; }); save();
   }
+  function toggleUserAccess(userId, group, key) {
+    if (!canAccessManager()) return { ok: false, error: 'Only Owner or Admin can modify access.' };
+    var u = getUserById(userId); if (!u) return { ok: false, error: 'User not found.' };
+    if (group === 'modules' && u.isOwner && key === 'manager') {
+      return { ok: false, error: 'Manager Panel cannot be removed from an Owner account.' };
+    }
+    var cfg = getUserConfig(u);
+    if (!u.access) u.access = { modules: clone(cfg.modules), caps: clone(cfg.caps) };
+    else { u.access.modules = Object.assign({}, cfg.modules, u.access.modules); u.access.caps = Object.assign({}, cfg.caps, u.access.caps); }
+    if (!u.feedPrefs) u.feedPrefs = clone(cfg.feedPrefs);
+    else u.feedPrefs = Object.assign({}, cfg.feedPrefs, u.feedPrefs);
+
+    if (group === 'modules') {
+      var nextVal = !u.access.modules[key];
+      if (!nextVal) {
+        var modKeys = Object.keys(u.access.modules);
+        var enabledCount = modKeys.filter(function (k) { return k !== key && u.access.modules[k]; }).length;
+        if (enabledCount < 1) return { ok: false, error: 'At least one module or tab must stay enabled.' };
+      }
+      u.access.modules[key] = nextVal;
+    } else if (group === 'caps') {
+      if (u.isOwner && (key === 'allProperties' || key === 'viewReadReceipts')) {
+        return { ok: false, error: 'This permission is locked ON for Owner accounts.' };
+      }
+      u.access.caps[key] = !u.access.caps[key];
+    } else if (group === 'feedPrefs') {
+      u.feedPrefs[key] = !u.feedPrefs[key];
+    }
+    enforceUserScope(state);
+    save();
+    return { ok: true, user: u };
+  }
+  function applyUserAccessPreset(userId, presetKey) {
+    if (!canAccessManager()) return { ok: false, error: 'Only Owner or Admin can modify access.' };
+    var u = getUserById(userId); if (!u) return { ok: false, error: 'User not found.' };
+    var preset = buildPresetAccess(presetKey);
+    u.access = { modules: clone(preset.modules), caps: clone(preset.caps) };
+    u.feedPrefs = clone(preset.feedPrefs);
+    if (u.isOwner) {
+      u.access.modules.manager = true;
+      u.access.caps.allProperties = true;
+      u.access.caps.viewReadReceipts = true;
+    }
+    enforceUserScope(state);
+    save();
+    return { ok: true, user: u };
+  }
   function addUser(d) {
     var name = String(d.name || '').trim(); if (!name) return { ok: false, error: 'Name required.' };
     var pin = String(d.pin || '').replace(/\D/g, '').slice(0, 4); if (pin.length < 4) return { ok: false, error: '4-digit PIN required.' };
     var conf = findPinOwner(pin, null); if (conf) return { ok: false, error: 'PIN already used by ' + conf.name + '.' };
     var role = d.role || 'Front Desk', isOw = role === 'Owner', isAd = isOw || role === 'Admin';
     var u = { id: 'u_' + Date.now(), name: name, role: role, isOwner: isOw, isAdmin: isAd, pin: pin, avatar: makeShort(name), color: isHousekeepingUser({ role: role }) ? '#0F766E' : '#1D4ED8', propertyId: isAd ? 'all' : (d.propertyId || state.properties[0].id) };
+    var def = buildDefaultAccessForUser(u);
+    u.access = { modules: def.modules, caps: def.caps };
+    u.feedPrefs = def.feedPrefs;
     state.users.push(u); save(); return { ok: true, user: u };
   }
   function updateUser(id, d) {
     var u = getUserById(id); if (!u) return { ok: false, error: 'Not found.' };
     var pin = String(d.pin || '').replace(/\D/g, '').slice(0, 4); if (pin.length < 4) return { ok: false, error: '4-digit PIN required.' };
     var conf = findPinOwner(pin, id); if (conf) return { ok: false, error: 'PIN already used by ' + conf.name + '.' };
+    var prevRole = u.role;
     var role = d.role || u.role, isOw = role === 'Owner', isAd = isOw || role === 'Admin';
     if (u.isOwner && !isOw && state.users.filter(function (x) { return x.isOwner; }).length <= 1) return { ok: false, error: 'At least one Owner required.' };
     u.name = d.name.trim(); u.avatar = makeShort(u.name); u.role = role; u.isOwner = isOw; u.isAdmin = isAd; u.pin = pin; u.propertyId = isAd ? 'all' : (d.propertyId || state.properties[0].id);
+    if (prevRole !== role || !u.access || !u.feedPrefs) {
+      var def = buildDefaultAccessForUser(u);
+      if (prevRole !== role) {
+        u.access = { modules: def.modules, caps: def.caps };
+        u.feedPrefs = def.feedPrefs;
+      } else {
+        u.access = u.access || { modules: def.modules, caps: def.caps };
+        u.feedPrefs = u.feedPrefs || def.feedPrefs;
+      }
+    }
     enforceUserScope(state); save(); return { ok: true, user: u };
   }
   function deleteUser(id) {
@@ -786,15 +1005,15 @@
     var u = getUserById(id); if (!u) return false;
     state.activeUserId = id; state.filters = defaultFilters(); state.selectedRoomKey = '';
     state.hkFilter = 'all'; state.hkFloor = 'all'; state.hkAssignee = 'all'; state.hkSearch = '';
-    enforceUserScope(state);
-    if (isHousekeepingUser(u)) {
+    if (isHousekeepingUser(u) && userHasModule('housekeeping', u)) {
       state.activeModule = 'housekeeping';
       state.hkView = 'mine';
     } else {
-      state.activeModule = 'communications';
-      state.commTab = 'book';
+      state.activeModule = userHasModule('communications', u) ? 'communications' : getFirstAllowedModule(u);
+      state.commTab = getFirstAllowedCommTab(u);
       state.hkView = 'all';
     }
+    enforceUserScope(state);
     var b = getBookData(); state.selectedBookKey = b.days.length ? b.days[0].key : 'important';
     save(); return true;
   }
@@ -815,24 +1034,29 @@
     reset: function () { try { localStorage.removeItem(STORAGE_KEY); } catch (e) {} state = buildDefaults(); save(); return state; },
     defaultFilters: defaultFilters, resetFilters: function () { state.filters = defaultFilters(); save(); },
     setTheme: function (t) { state.theme = t === 'dark' ? 'dark' : 'light'; save(); },
-    setModule: function (m) { if (m === 'manager' && !isAdminOrOwner()) return; state.activeModule = m; save(); },
-    setCommTab: function (t) { state.commTab = t; save(); },
+    setModule: function (m) { if (!userHasModule(m, getActiveUser())) return; state.activeModule = m; if (m === 'communications' && !userHasCommTab(state.commTab, getActiveUser())) state.commTab = getFirstAllowedCommTab(getActiveUser()); save(); },
+    setCommTab: function (t) { if (!userHasCommTab(t, getActiveUser())) return; state.commTab = t; save(); },
     setManagerTab: function (t) { state.managerTab = t; save(); },
     setProperty: function (id) { if (!canSeeAllProperties()) return; state.activePropertyId = id; if (id !== 'all') state.schedPropertyId = id; state.selectedRoomKey = ''; state.hkAssignee = 'all'; state.hkFloor = 'all'; var b = getBookData(); state.selectedBookKey = b.days.length ? b.days[0].key : 'important'; save(); },
     setBookKey: function (k) { state.selectedBookKey = k; save(); },
     saveDraft: function (o) { state.draft = o; return save(); }, clearDraft: function () { state.draft = null; save(); },
     getCurrentShift: getCurrentShift, getPropertyById: getPropertyById, getUserById: getUserById, getActiveUser: getActiveUser,
-    isHousekeepingUser: isHousekeepingUser, isHousekeepingLeadOrAdmin: isHousekeepingLeadOrAdmin,
-    isAdminOrOwner: isAdminOrOwner, canSeeAllProperties: canSeeAllProperties, canSeeReadReceipts: canSeeReadReceipts,
+    isHousekeepingUser: isHousekeepingUser, isMaintenanceUser: isMaintenanceUser, isHousekeepingLeadOrAdmin: isHousekeepingLeadOrAdmin,
+    isAdminOrOwner: isAdminOrOwner, canAccessManager: canAccessManager, canSeeAllProperties: canSeeAllProperties, canSeeReadReceipts: canSeeReadReceipts,
     canEditSchedule: canEditSchedule, canEditLog: canEditLog,
+    getUserConfig: getUserConfig, userHasModule: userHasModule, userHasCommTab: userHasCommTab,
+    getFirstAllowedModule: getFirstAllowedModule, getFirstAllowedCommTab: getFirstAllowedCommTab,
+    toggleUserAccess: toggleUserAccess, applyUserAccessPreset: applyUserAccessPreset,
     getEffectivePropertyId: getEffectivePropertyId, getUsersForProperty: getUsersForProperty,
     getLogById: getLogById, getCoachingById: getCoachingById, getWorkOrderById: getWorkOrderById, getRoomById: getRoomById, getDnrById: getDnrById, getCoachingTemplateById: getCoachingTemplateById,
     getRoomKeyForLog: getRoomKeyForLog, isEligibleForCatchUp: isEligibleForCatchUp, isUnreadForCatchUp: isUnreadForCatchUp,
-    getScopedLogs: getScopedLogs, searchBookLogs: searchBookLogs, getFilteredLogs: getFilteredLogs, getCatchUpLogs: getCatchUpLogs, getUnreadCount: getUnreadCount, getMentions: getMentions,
+    isFeedItemSeen: isFeedItemSeen, markFeedItemSeen: markFeedItemSeen, isLogInUserFeed: isLogInUserFeed,
+    getScopedLogs: getScopedLogs, searchBookLogs: searchBookLogs, getFilteredLogs: getFilteredLogs,
+    getCatchUpLogs: getCatchUpLogs, getCatchUpItems: getCatchUpItems, getUnreadCount: getUnreadCount, getMentions: getMentions,
     getKPIs: getKPIs, getBookData: getBookData, getUpcomingReminders: getUpcomingReminders, getRoomSummary: getRoomSummary, getComplianceAudit: getComplianceAudit,
     createLog: createLog, updateLog: updateLog, togglePin: togglePin, archiveLog: archiveLog, setLogStatus: setLogStatus, addComment: addComment, toggleReaction: toggleReaction, markAsRead: markAsRead,
     getShiftChecklist: getShiftChecklist, toggleChecklistItem: toggleChecklistItem,
-    getScopedRushAlerts: getScopedRushAlerts, dismissRushAlert: dismissRushAlert,
+    getScopedRushAlerts: getScopedRushAlerts, getScopedCleanRoomAlerts: getScopedCleanRoomAlerts, dismissRushAlert: dismissRushAlert,
     getScopedRooms: getScopedRooms, getHousekeepersForProperty: getHousekeepersForProperty, getFloorsForProperty: getFloorsForProperty, getHousekeepingStats: getHousekeepingStats,
     setRoomStatus: setRoomStatus, assignRoomHousekeeper: assignRoomHousekeeper, toggleRoomRush: toggleRoomRush, addRoom: addRoom, updateRoom: updateRoom, deleteRoom: deleteRoom, startNewHousekeepingDay: startNewHousekeepingDay, createSupplyRequest: createSupplyRequest,
     getScheduleForProperty: getScheduleForProperty, assignShiftSlot: assignShiftSlot, getOpenShiftCount: getOpenShiftCount, getStaffHoursSummary: getStaffHoursSummary,
