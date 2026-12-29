@@ -40,7 +40,9 @@
       mic: '<path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/>',
       print: '<polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/>',
       lock: '<rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>',
-      box: '<path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/>'
+      box: '<path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/>',
+      sliders: '<line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/>',
+      history: '<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><polyline points="3 3 3 8 8 8"/><polyline points="12 7 12 12 15 15"/>'
     };
     if (name === 'logo') return '<svg width="' + size + '" height="' + size + '" viewBox="0 0 64 64" fill="none">' + p.logo + '</svg>';
     return '<span class="svg-ic" aria-hidden="true"><svg width="' + size + '" height="' + size + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' + (p[name] || '') + '</svg></span>';
@@ -82,38 +84,52 @@
     var activeDnr = (st.dnrList || []).filter(function (x) { return x.active; }).length;
     var homeLabel = me.propertyId === 'all' ? 'All Properties' : ((S().getPropertyById(me.propertyId) || {}).name || '');
 
-    var suiteModule = st.activeModule === 'manager' ? 'communications' : st.activeModule;
-    var suiteOptions =
-      '<option value="communications"' + (suiteModule === 'communications' ? ' selected' : '') + '>DeskFeed Communications</option>' +
-      '<option value="housekeeping"' + (suiteModule === 'housekeeping' ? ' selected' : '') + '>Housekeeping</option>' +
-      '<option value="scheduling"' + (suiteModule === 'scheduling' ? ' selected' : '') + '>Shift Scheduling</option>' +
-      '<option value="maintenance"' + (suiteModule === 'maintenance' ? ' selected' : '') + '>Maintenance</option>';
+    var suiteModule = st.activeModule === 'manager' ? S().getFirstAllowedModule(me) : st.activeModule;
+    var suiteItems = [
+      { key: 'communications', label: 'DeskFeed Communications' },
+      { key: 'housekeeping',   label: 'Housekeeping' },
+      { key: 'scheduling',     label: 'Shift Scheduling' },
+      { key: 'maintenance',    label: 'Maintenance' }
+    ].filter(function (it) { return S().userHasModule(it.key, me); });
+    var suiteOptions = suiteItems.map(function (it) {
+      return '<option value="' + it.key + '"' + (suiteModule === it.key ? ' selected' : '') + '>' + it.label + '</option>';
+    }).join('');
 
     function navBtn(mod, label, ic, badgeHtml, extraCls) {
+      if (!S().userHasModule(mod, me)) return '';
       return '<button type="button" class="nav-item' + (st.activeModule === mod ? ' active' : '') + (extraCls || '') + '" data-action="switch-module" data-module="' + mod + '">' + icon(ic, 16) + '<span>' + label + '</span>' + (badgeHtml || '') + '</button>';
     }
 
     var commSub = '';
-    if (st.activeModule === 'communications') {
+    if (st.activeModule === 'communications' && S().userHasModule('communications', me)) {
       commSub =
         '<div><div class="nav-group-label">Communications</div><div class="nav-list">' +
-          '<button type="button" class="nav-item' + (st.commTab === 'book' ? ' active' : '') + '" data-action="switch-comm-tab" data-tab="book">' + icon('book', 16) + '<span>The Book</span>' + (unread > 0 ? '<span class="nav-badge">' + unread + '</span>' : '') + '</button>' +
-          '<button type="button" class="nav-item' + (st.commTab === 'feed' ? ' active' : '') + '" data-action="switch-comm-tab" data-tab="feed">' + icon('feed', 16) + '<span>Shift Feed</span></button>' +
-          '<button type="button" class="nav-item' + (st.commTab === 'upcoming' ? ' active' : '') + '" data-action="switch-comm-tab" data-tab="upcoming">' + icon('calendar', 16) + '<span>Reminders</span></button>' +
-          '<button type="button" class="nav-item' + (st.commTab === 'rooms' ? ' active' : '') + '" data-action="switch-comm-tab" data-tab="rooms">' + icon('door', 16) + '<span>Room History</span></button>' +
-          '<button type="button" class="nav-item' + (st.commTab === 'dnr' ? ' active' : '') + '" data-action="switch-comm-tab" data-tab="dnr">' + icon('ban', 16) + '<span>DNR List</span>' + (activeDnr ? '<span class="nav-badge warn">' + activeDnr + '</span>' : '') + '</button>' +
+          (S().userHasCommTab('book', me) ? '<button type="button" class="nav-item' + (st.commTab === 'book' ? ' active' : '') + '" data-action="switch-comm-tab" data-tab="book">' + icon('book', 16) + '<span>The Book</span>' + (unread > 0 ? '<span class="nav-badge">' + unread + '</span>' : '') + '</button>' : '') +
+          (S().userHasCommTab('feed', me) ? '<button type="button" class="nav-item' + (st.commTab === 'feed' ? ' active' : '') + '" data-action="switch-comm-tab" data-tab="feed">' + icon('feed', 16) + '<span>Shift Feed</span></button>' : '') +
+          (S().userHasCommTab('upcoming', me) ? '<button type="button" class="nav-item' + (st.commTab === 'upcoming' ? ' active' : '') + '" data-action="switch-comm-tab" data-tab="upcoming">' + icon('calendar', 16) + '<span>Reminders</span></button>' : '') +
+          (S().userHasCommTab('rooms', me) ? '<button type="button" class="nav-item' + (st.commTab === 'rooms' ? ' active' : '') + '" data-action="switch-comm-tab" data-tab="rooms">' + icon('door', 16) + '<span>Room History</span></button>' : '') +
+          (S().userHasCommTab('dnr', me) ? '<button type="button" class="nav-item' + (st.commTab === 'dnr' ? ' active' : '') + '" data-action="switch-comm-tab" data-tab="dnr">' + icon('ban', 16) + '<span>DNR List</span>' + (activeDnr ? '<span class="nav-badge warn">' + activeDnr + '</span>' : '') + '</button>' : '') +
         '</div></div>';
     }
+
+    var opsButtons = [
+      navBtn('communications', 'Communications', 'book', (st.activeModule !== 'communications' && unread > 0) ? '<span class="nav-badge">' + unread + '</span>' : ''),
+      navBtn('housekeeping', 'Housekeeping', 'hk', hkDirty > 0 ? '<span class="nav-badge subtle">' + hkDirty + ' dirty</span>' : ''),
+      navBtn('scheduling', 'Shift Scheduling', 'clock', openShifts > 0 ? '<span class="nav-badge warn">' + openShifts + ' open</span>' : ''),
+      navBtn('maintenance', 'Maintenance', 'wrench', openWo > 0 ? '<span class="nav-badge subtle">' + openWo + '</span>' : '')
+    ].join('');
 
     return (
       '<div class="sidebar-scrim' + (sidebarOpen ? ' open' : '') + '" data-action="close-sidebar"></div>' +
       '<aside class="sidebar' + (sidebarOpen ? ' open' : '') + '" aria-label="Primary navigation">' +
         '<div class="sidebar-brand-block">' +
-          '<button type="button" class="brand-lockup" data-action="go-home">' +
-            '<span class="brand-icon">' + icon('logo', 24) + '</span>' +
-            '<span class="brand-wordmark">Shift<span>Feed</span></span>' +
-            '<span class="brand-ver">3.1</span>' +
-          '</button>' +
+          '<div class="brand-row">' +
+            '<button type="button" class="brand-lockup" data-action="go-home">' +
+              '<span class="brand-icon">' + icon('logo', 24) + '</span>' +
+              '<span class="brand-wordmark">Shift<span>Feed</span></span>' +
+            '</button>' +
+            '<button type="button" class="brand-ver" data-action="open-patch-notes" title="Patch Notes &amp; Version History">3.1</button>' +
+          '</div>' +
           '<div class="suite-switcher">' +
             '<label class="suite-label" for="suite-module-select">Workspace Module</label>' +
             '<select id="suite-module-select" class="suite-select" aria-label="Switch workspace module">' + suiteOptions + '</select>' +
@@ -121,13 +137,8 @@
         '</div>' +
         '<nav class="sidebar-nav">' +
           commSub +
-          '<div><div class="nav-group-label">Operations Suite</div><div class="nav-list">' +
-            navBtn('communications', 'Communications', 'book', (st.activeModule !== 'communications' && unread > 0) ? '<span class="nav-badge">' + unread + '</span>' : '') +
-            navBtn('housekeeping', 'Housekeeping', 'hk', hkDirty > 0 ? '<span class="nav-badge subtle">' + hkDirty + ' dirty</span>' : '') +
-            navBtn('scheduling', 'Shift Scheduling', 'clock', openShifts > 0 ? '<span class="nav-badge warn">' + openShifts + ' open</span>' : '') +
-            navBtn('maintenance', 'Maintenance', 'wrench', openWo > 0 ? '<span class="nav-badge subtle">' + openWo + '</span>' : '') +
-          '</div></div>' +
-          (S().isAdminOrOwner()
+          (opsButtons ? '<div><div class="nav-group-label">Operations Suite</div><div class="nav-list">' + opsButtons + '</div></div>' : '') +
+          (S().canAccessManager()
             ? '<div><div class="nav-group-label">Administration</div><div class="nav-list">' +
                 navBtn('manager', 'Manager Panel', 'shield', activeCoaching > 0 ? '<span class="nav-badge">' + activeCoaching + '</span>' : '', ' nav-manager') +
               '</div></div>'
@@ -167,10 +178,12 @@
       '<header class="topbar">' +
         '<div class="topbar-left">' +
           '<button type="button" class="btn btn-icon mobile-menu-btn" data-action="toggle-sidebar" aria-label="Open menu">' + icon('menu', 18) + '</button>' +
+          '<button type="button" class="btn btn-icon patch-menu-btn" data-action="open-patch-notes" title="Patch Notes &amp; Version History" aria-label="Patch Notes &amp; Version History">' + icon('menu', 18) + '</button>' +
           '<div class="topbar-title-wrap"><span class="topbar-kicker">' + esc(modMeta.kicker) + '</span><span class="topbar-title">' + esc(modMeta.title) + '</span></div>' +
         '</div>' +
         '<div class="topbar-right">' +
           propCtl +
+          '<button type="button" class="btn btn-sm patch-mobile-btn" data-action="open-patch-notes" title="Patch Notes">' + icon('history', 14) + '<span>v3.1</span></button>' +
           '<button type="button" class="btn btn-sm" data-action="open-contacts">' + icon('phone', 14) + '<span>Contacts</span></button>' +
           '<button type="button" class="btn btn-icon" data-action="toggle-theme" aria-label="Toggle dark mode">' + icon(st.theme === 'dark' ? 'sun' : 'moon', 16) + '</button>' +
           '<button type="button" class="btn btn-primary" data-action="' + modMeta.ctaAction + '">' + (modMeta.ctaAction === 'print-schedule' ? icon('print', 14) : icon('plus', 14)) + '<span>' + esc(modMeta.cta) + '</span></button>' +
@@ -183,7 +196,7 @@
   function renderOpsRail() {
     var st = S().get(), effPid = S().getEffectivePropertyId();
     var hk = S().getHousekeepingStats(), openWo = S().getOpenWorkOrderCount(), openShifts = S().getOpenShiftCount();
-    var rushAlerts = S().getScopedRushAlerts();
+    var rushAlerts = S().getUserConfig(S().getActiveUser()).feedPrefs.rushRooms ? S().getScopedRushAlerts() : [];
     var prop = effPid === 'all' ? st.properties[0] : (S().getPropertyById(effPid) || st.properties[0]);
     var contacts = (prop.contacts || []).slice(0, 3);
     var highNotes = S().getScopedLogs(false).filter(function (l) { return (l.severity === 'critical' || l.severity === 'per_tanna') && l.status !== 'resolved'; }).slice(0, 3);
@@ -230,6 +243,7 @@
 
   /* ===== Communications Module ===== */
   function renderRushReadyBanners() {
+    if (!S().getUserConfig(S().getActiveUser()).feedPrefs.rushRooms) return '';
     var alerts = S().getScopedRushAlerts();
     if (!alerts.length) return '';
     return alerts.map(function (a) {
@@ -239,7 +253,7 @@
   }
   function renderCatchUpBanner() {
     var unread = S().getUnreadCount(); if (!unread) return '';
-    return '<div class="catchup-banner"><div><h3>' + unread + ' ' + (unread === 1 ? 'note' : 'notes') + ' pending review</h3><p>Includes last 24 hours, Critical (7 days), and all Owner Directives. Opening a note marks it read automatically.</p></div><button type="button" class="btn btn-primary" data-action="open-briefing">Start Catch-Up (' + unread + ')</button></div>';
+    return '<div class="catchup-banner"><div><h3>' + unread + ' ' + (unread === 1 ? 'item' : 'items') + ' in your Catch-Up</h3><p>Includes your active Catch-Up feeds (notes, maintenance tickets, or room alerts) plus Critical (7 days) and all Owner Directives.</p></div><button type="button" class="btn btn-primary" data-action="open-briefing">Start Catch-Up (' + unread + ')</button></div>';
   }
   function renderMentionBanner() {
     var m = S().getMentions(); if (!m.length) return '';
@@ -413,13 +427,13 @@
   }
 
   function renderCommunicationsModule() {
-    var st = S().get(), unread = S().getUnreadCount(), activeDnr = (st.dnrList || []).filter(function (x) { return x.active; }).length;
+    var st = S().get(), me = S().getActiveUser(), unread = S().getUnreadCount(), activeDnr = (st.dnrList || []).filter(function (x) { return x.active; }).length;
     var tabs = '<div class="subtab-bar">' +
-      '<button type="button" class="subtab-btn' + (st.commTab === 'book' ? ' active' : '') + '" data-action="switch-comm-tab" data-tab="book">' + icon('book', 14) + ' The Book' + (unread ? '<span class="subtab-count">' + unread + '</span>' : '') + '</button>' +
-      '<button type="button" class="subtab-btn' + (st.commTab === 'feed' ? ' active' : '') + '" data-action="switch-comm-tab" data-tab="feed">' + icon('feed', 14) + ' Shift Feed</button>' +
-      '<button type="button" class="subtab-btn' + (st.commTab === 'upcoming' ? ' active' : '') + '" data-action="switch-comm-tab" data-tab="upcoming">' + icon('calendar', 14) + ' Reminders</button>' +
-      '<button type="button" class="subtab-btn' + (st.commTab === 'rooms' ? ' active' : '') + '" data-action="switch-comm-tab" data-tab="rooms">' + icon('door', 14) + ' Room History</button>' +
-      '<button type="button" class="subtab-btn' + (st.commTab === 'dnr' ? ' active' : '') + '" data-action="switch-comm-tab" data-tab="dnr">' + icon('ban', 14) + ' DNR List' + (activeDnr ? '<span class="subtab-count warn">' + activeDnr + '</span>' : '') + '</button>' +
+      (S().userHasCommTab('book', me) ? '<button type="button" class="subtab-btn' + (st.commTab === 'book' ? ' active' : '') + '" data-action="switch-comm-tab" data-tab="book">' + icon('book', 14) + ' The Book' + (unread ? '<span class="subtab-count">' + unread + '</span>' : '') + '</button>' : '') +
+      (S().userHasCommTab('feed', me) ? '<button type="button" class="subtab-btn' + (st.commTab === 'feed' ? ' active' : '') + '" data-action="switch-comm-tab" data-tab="feed">' + icon('feed', 14) + ' Shift Feed</button>' : '') +
+      (S().userHasCommTab('upcoming', me) ? '<button type="button" class="subtab-btn' + (st.commTab === 'upcoming' ? ' active' : '') + '" data-action="switch-comm-tab" data-tab="upcoming">' + icon('calendar', 14) + ' Reminders</button>' : '') +
+      (S().userHasCommTab('rooms', me) ? '<button type="button" class="subtab-btn' + (st.commTab === 'rooms' ? ' active' : '') + '" data-action="switch-comm-tab" data-tab="rooms">' + icon('door', 14) + ' Room History</button>' : '') +
+      (S().userHasCommTab('dnr', me) ? '<button type="button" class="subtab-btn' + (st.commTab === 'dnr' ? ' active' : '') + '" data-action="switch-comm-tab" data-tab="dnr">' + icon('ban', 14) + ' DNR List' + (activeDnr ? '<span class="subtab-count warn">' + activeDnr + '</span>' : '') + '</button>' : '') +
     '</div>';
     var main = st.commTab === 'feed' ? renderFeedView()
       : (st.commTab === 'dnr' ? renderDnrView()
@@ -606,17 +620,105 @@
 
   /* ===== MODULE 5: Executive Manager Panel ===== */
   function renderManagerModule() {
-    if (!S().isAdminOrOwner()) return '<div class="empty-state"><div class="empty-title">Restricted to Owner &amp; Admin</div></div>';
+    if (!S().canAccessManager()) return '<div class="empty-state"><div class="empty-title">Restricted to Owner &amp; Admin</div></div>';
     var st = S().get(), tab = st.managerTab || 'overview';
     var activeCg = st.coachingLogs.filter(function (c) { return c.status !== 'resolved'; }).length;
 
-    return '<div class="mgr-hero"><div><h2>Manager Panel</h2><p>Portfolio oversight, read-receipt compliance, staff accountability coaching records, and team administration — restricted strictly to Owner and Admin accounts.</p></div><span class="mgr-pill">Owner &amp; Admin Access</span></div>' +
+    return '<div class="mgr-hero"><div><h2>Manager Panel</h2><p>Portfolio oversight, read-receipt compliance, staff accountability coaching records, custom access &amp; Catch-Up feeds, and team administration.</p></div><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;"><button type="button" class="btn btn-sm" style="background:rgba(255,255,255,0.16);border-color:rgba(255,255,255,0.34);color:#FFF;" data-action="switch-mgr-tab" data-tab="access">' + icon('sliders', 14) + ' Customize Access &amp; Feeds</button><span class="mgr-pill">Owner &amp; Admin Access</span></div></div>' +
       '<div class="subtab-bar">' +
         '<button type="button" class="subtab-btn' + (tab === 'overview' ? ' active' : '') + '" data-action="switch-mgr-tab" data-tab="overview">Overview &amp; Compliance</button>' +
         '<button type="button" class="subtab-btn' + (tab === 'coaching' ? ' active' : '') + '" data-action="switch-mgr-tab" data-tab="coaching">Accountability Log' + (activeCg ? '<span class="subtab-count">' + activeCg + '</span>' : '') + '</button>' +
+        '<button type="button" class="subtab-btn' + (tab === 'access' ? ' active' : '') + '" data-action="switch-mgr-tab" data-tab="access">' + icon('sliders', 14) + ' Access &amp; Feeds</button>' +
         '<button type="button" class="subtab-btn' + (tab === 'team' ? ' active' : '') + '" data-action="switch-mgr-tab" data-tab="team">Properties &amp; Staff</button>' +
       '</div>' +
-      (tab === 'coaching' ? renderManagerCoaching() : (tab === 'team' ? renderManagerTeam() : renderManagerOverview()));
+      (tab === 'coaching' ? renderManagerCoaching() : (tab === 'access' ? renderManagerAccess() : (tab === 'team' ? renderManagerTeam() : renderManagerOverview())));
+  }
+
+  function renderManagerAccess() {
+    var st = S().get();
+    var selUser = S().getUserById(st.selectedAccessUserId) || S().getUserById('u_cousin') || st.users[0];
+    if (!selUser) return '';
+    var selCfg = S().getUserConfig(selUser);
+    var selHome = selUser.propertyId === 'all' ? 'All Properties' : ((S().getPropertyById(selUser.propertyId) || {}).name || '');
+
+    var userCards = st.users.map(function (u) {
+      var cfg = S().getUserConfig(u);
+      var mCount = D().moduleDefs.filter(function (m) { return !!cfg.modules[m.key]; }).length;
+      var fCount = D().feedDefs.filter(function (f) { return !!cfg.feedPrefs[f.key]; }).length;
+      var home = u.propertyId === 'all' ? 'All Hotels' : ((S().getPropertyById(u.propertyId) || {}).name || '');
+      return '<button type="button" class="access-user-card' + (u.id === selUser.id ? ' active' : '') + '" data-action="select-access-user" data-id="' + esc(u.id) + '">' +
+        '<span class="user-avatar" style="background:' + esc(u.color) + '">' + esc(u.avatar) + '</span>' +
+        '<span style="min-width:0;flex:1;text-align:left;">' +
+          '<strong style="display:block;color:var(--navy);font-size:13.5px;">' + esc(u.name) + '</strong>' +
+          '<span style="display:block;font-size:11.5px;color:var(--muted);">' + esc(u.role) + ' • ' + esc(home) + '</span>' +
+          '<span class="tabular" style="display:block;font-size:11px;font-weight:700;color:var(--primary);margin-top:2px;">' + mCount + ' tabs/modules • ' + fCount + ' feeds</span>' +
+        '</span>' +
+      '</button>';
+    }).join('');
+
+    function toggleCard(group, def, isOn, locked, lockNote) {
+      return '<button type="button" class="toggle-row' + (isOn ? ' is-on' : '') + (locked ? ' is-locked' : '') + '" data-action="toggle-user-access" data-user-id="' + esc(selUser.id) + '" data-group="' + esc(group) + '" data-key="' + esc(def.key) + '"' + (locked ? ' aria-disabled="true"' : '') + ' role="switch" aria-checked="' + (isOn ? 'true' : 'false') + '">' +
+        '<span style="min-width:0;flex:1;text-align:left;">' +
+          '<span class="toggle-title">' + esc(def.label) + (locked ? ' <span class="badge badge-cat" style="font-size:9.5px;padding:1px 5px;vertical-align:middle;">Locked</span>' : '') + '</span>' +
+          '<span class="toggle-desc">' + esc(lockNote || def.desc) + '</span>' +
+        '</span>' +
+        '<span class="toggle-switch' + (isOn ? ' is-on' : '') + '" aria-hidden="true"><span class="toggle-knob"></span></span>' +
+      '</button>';
+    }
+
+    var presets = [
+      { key: 'front_desk', label: 'Front Desk' },
+      { key: 'housekeeping', label: 'Housekeeping' },
+      { key: 'housekeeping_lead', label: 'HK Lead' },
+      { key: 'maintenance', label: 'Maintenance' },
+      { key: 'admin', label: 'Admin / Full' }
+    ];
+
+    return '<div class="section-card">' +
+      '<div class="section-head"><div><h2>Access &amp; Catch-Up Feed Customization</h2><p class="section-sub">Control exactly which tabs, modules, permissions, and Catch-Up notifications each employee receives. Changes apply immediately.</p></div></div>' +
+      '<div class="access-layout">' +
+        '<div class="access-user-list">' + userCards + '</div>' +
+        '<div class="access-editor">' +
+          '<div class="access-editor-head">' +
+            '<div class="user-row-info"><span class="user-avatar" style="background:' + esc(selUser.color) + ';width:40px;height:40px;font-size:13px;">' + esc(selUser.avatar) + '</span><div><h3 style="font-size:17px;">' + esc(selUser.name) + '</h3><div style="font-size:12.5px;color:var(--muted);">' + esc(selUser.role) + ' • ' + esc(selHome) + ' • PIN ' + esc(selUser.pin) + '</div></div></div>' +
+            (selUser.id !== st.activeUserId ? '<button type="button" class="btn btn-sm btn-primary" data-action="switch-user-direct" data-id="' + esc(selUser.id) + '">Preview as ' + esc(selUser.name) + '</button>' : '<span class="badge badge-status-resolved">Active Account</span>') +
+          '</div>' +
+          '<div class="access-presets"><span class="helper-chip-label">1-Click Presets:</span>' +
+            presets.map(function (pr) {
+              return '<button type="button" class="template-btn" data-action="apply-access-preset" data-user-id="' + esc(selUser.id) + '" data-preset="' + pr.key + '">' + esc(pr.label) + '</button>';
+            }).join('') +
+          '</div>' +
+          '<div class="access-group">' +
+            '<div class="access-group-title">Catch-Up Notification Feeds</div>' +
+            '<div class="toggle-row is-on is-locked access-mandatory-row">' +
+              '<span style="min-width:0;flex:1;text-align:left;"><span class="toggle-title">Owner Directives (Per Tanna) &amp; Critical (7 Days) <span class="badge badge-sev-per_tanna" style="font-size:9.5px;padding:1px 6px;vertical-align:middle;">Always On</span></span><span class="toggle-desc">Safety &amp; owner directives are always delivered to assigned hotel staff and cannot be muted.</span></span>' +
+              '<span class="toggle-switch is-on" aria-hidden="true"><span class="toggle-knob"></span></span>' +
+            '</div>' +
+            '<div class="access-grid-2" style="margin-top:8px;">' +
+              D().feedDefs.map(function (def) { return toggleCard('feedPrefs', def, !!selCfg.feedPrefs[def.key], false); }).join('') +
+            '</div>' +
+          '</div>' +
+          '<div class="access-group">' +
+            '<div class="access-group-title">Visible Modules &amp; Tabs</div>' +
+            '<div class="access-grid-2">' +
+              D().moduleDefs.map(function (def) {
+                var lock = selUser.isOwner && def.key === 'manager';
+                return toggleCard('modules', def, !!selCfg.modules[def.key], lock, lock ? 'Owner accounts always retain Manager Panel access.' : def.desc);
+              }).join('') +
+            '</div>' +
+          '</div>' +
+          '<div class="access-group">' +
+            '<div class="access-group-title">Special Permissions</div>' +
+            '<div class="access-grid-2">' +
+              D().capDefs.map(function (def) {
+                var lock = selUser.isOwner && (def.key === 'allProperties' || def.key === 'viewReadReceipts');
+                return toggleCard('caps', def, !!selCfg.caps[def.key], lock, lock ? 'Locked ON for Owner accounts.' : def.desc);
+              }).join('') +
+            '</div>' +
+          '</div>' +
+        '</div>' +
+      '</div>' +
+    '</div>';
   }
 
   function renderManagerOverview() {
@@ -654,7 +756,7 @@
     }).join('');
     var uRows = st.users.map(function (u) {
       var home = u.propertyId === 'all' ? 'All Properties' : ((S().getPropertyById(u.propertyId) || {}).name || '');
-      return '<div class="user-row"><div class="user-row-info"><span class="user-avatar" style="background:' + esc(u.color) + '">' + esc(u.avatar) + '</span><div><strong style="color:var(--navy);">' + esc(u.name) + '</strong><div style="font-size:12px;color:var(--muted);">' + esc(u.role) + ' • ' + esc(home) + '</div></div></div><div style="display:flex;align-items:center;gap:7px;"><span class="pin-tag">PIN: ' + esc(u.pin) + '</span>' + (u.id !== st.activeUserId ? '<button type="button" class="btn btn-sm btn-primary" data-action="switch-user-direct" data-id="' + esc(u.id) + '">Switch</button>' : '') + '<button type="button" class="btn btn-sm" data-action="open-edit-user" data-id="' + esc(u.id) + '">Edit</button>' + (u.id !== st.activeUserId ? '<button type="button" class="btn btn-sm btn-danger" data-action="delete-user" data-id="' + esc(u.id) + '">Remove</button>' : '') + '</div></div>';
+      return '<div class="user-row"><div class="user-row-info"><span class="user-avatar" style="background:' + esc(u.color) + '">' + esc(u.avatar) + '</span><div><strong style="color:var(--navy);">' + esc(u.name) + '</strong><div style="font-size:12px;color:var(--muted);">' + esc(u.role) + ' • ' + esc(home) + '</div></div></div><div style="display:flex;align-items:center;gap:7px;flex-wrap:wrap;"><span class="pin-tag">PIN: ' + esc(u.pin) + '</span><button type="button" class="btn btn-sm" data-action="open-user-access" data-id="' + esc(u.id) + '">' + icon('sliders', 12) + ' Customize</button>' + (u.id !== st.activeUserId ? '<button type="button" class="btn btn-sm btn-primary" data-action="switch-user-direct" data-id="' + esc(u.id) + '">Switch</button>' : '') + '<button type="button" class="btn btn-sm" data-action="open-edit-user" data-id="' + esc(u.id) + '">Edit</button>' + (u.id !== st.activeUserId ? '<button type="button" class="btn btn-sm btn-danger" data-action="delete-user" data-id="' + esc(u.id) + '">Remove</button>' : '') + '</div></div>';
     }).join('');
     return '<div class="section-card"><div class="section-head"><div><h2>Managed Properties</h2></div><div style="display:flex;gap:8px;"><button type="button" class="btn btn-sm" data-action="export-csv">Export Google Sheets (.csv)</button><button type="button" class="btn btn-primary btn-sm" data-action="open-add-property">Add Property</button></div></div><div class="card-grid-3">' + pCards + '</div></div>' +
       '<div class="section-card"><div class="section-head"><div><h2>Staff Accounts &amp; Assigned Hotels</h2><p class="section-sub">Any user with a Housekeeping role automatically appears on their hotel\'s Housekeeping Board.</p></div><button type="button" class="btn btn-primary btn-sm" data-action="open-add-user">Add Staff Member</button></div>' + uRows + '</div>' +
@@ -828,11 +930,46 @@
     return '<div class="overlay modal-overlay" data-action="close-overlay"><div class="modal"><div class="modal-header"><h3>Coaching Templates</h3><button type="button" class="btn btn-icon btn-ghost" data-action="close-modal">' + icon('x', 18) + '</button></div><div class="modal-body">' + rows + '<form id="coaching-tpl-form" class="reply-box" style="margin-top:12px;"><div class="form-grid"><input id="ctpl-label" class="input" required placeholder="Template name"/><select id="ctpl-level" class="select"><option value="note">Reminder</option><option value="missed">Missed Catch-Up</option><option value="repeated">Repeated Issue</option></select></div><input id="ctpl-title" class="input" placeholder="Default headline" style="margin-bottom:8px;"/><textarea id="ctpl-body" class="textarea" style="min-height:80px;margin-bottom:8px;" placeholder="Template body..."></textarea><button type="submit" class="btn btn-sm btn-primary">Add Template</button></form></div></div></div>';
   }
 
-  function renderBriefingModal(ids, idx) {
-    var l = S().getLogById(ids[idx]);
-    if (!l) return '<div class="overlay modal-overlay" data-action="close-overlay"><div class="modal modal-sm"><div class="modal-body" style="text-align:center;padding:34px 20px;"><h3>All Caught Up</h3><p style="color:var(--muted);margin:8px 0 18px;">Every note within your Catch-Up window has been marked read.</p><button type="button" class="btn btn-primary" data-action="close-modal">Return to Workspace</button></div></div></div>';
+  function renderBriefingModal(items, idx) {
+    items = items || [];
+    var it = items[idx];
+    if (!it) return '<div class="overlay modal-overlay" data-action="close-overlay"><div class="modal modal-sm"><div class="modal-body" style="text-align:center;padding:34px 20px;"><h3>All Caught Up</h3><p style="color:var(--muted);margin:8px 0 18px;">Every item in your personalized Catch-Up feed has been reviewed.</p><button type="button" class="btn btn-primary" data-action="close-modal">Return to Workspace</button></div></div></div>';
+    var counter = 'Catch-Up Review • ' + (idx + 1) + ' of ' + items.length;
+    var nextLbl = (idx + 1 < items.length ? 'Next' : 'Finish');
+
+    if (it.type === 'wo') {
+      var w = S().getWorkOrderById(it.id);
+      if (!w) return renderBriefingModal(items, idx + 1);
+      var wp = S().getPropertyById(w.propertyId);
+      var prioCls = w.priority === 'High' ? 'badge-sev-critical' : (w.priority === 'Normal' ? 'badge-sev-followup' : 'badge-sev-fyi');
+      return '<div class="overlay modal-overlay" data-action="close-overlay"><div class="modal"><div class="modal-header"><div><span class="topbar-kicker">' + counter + ' • Maintenance Ticket</span><h3>' + esc(w.title) + '</h3></div><button type="button" class="btn btn-icon btn-ghost" data-action="close-modal">' + icon('x', 18) + '</button></div><div class="modal-body"><div class="badge-row" style="margin-bottom:12px;"><span class="badge badge-room">' + esc(w.id.toUpperCase()) + '</span>' + (wp ? '<span class="badge badge-prop" style="background:' + esc(wp.color) + '">' + esc(wp.name) + '</span>' : '') + '<span class="badge ' + prioCls + '">' + esc(w.priority) + '</span><span class="badge badge-cat">Room/Area: ' + esc(w.room) + '</span></div><div class="detail-body-text">' + esc(w.notes || 'No extra notes provided.') + '\n\nVendor / Assignee: ' + esc(w.vendor) + '\nReported by: ' + esc(w.reportedBy) + '</div></div><div class="modal-footer"><button type="button" class="btn btn-sm" data-action="briefing-open-wo" data-id="' + esc(w.id) + '">Open Ticket</button><button type="button" class="btn btn-primary" data-action="briefing-next" data-type="wo" data-id="' + esc(w.id) + '">Mark Seen &amp; ' + nextLbl + '</button></div></div></div>';
+    }
+    if (it.type === 'rush' || it.type === 'clean_room') {
+      var list = it.type === 'rush' ? S().getScopedRushAlerts() : S().getScopedCleanRoomAlerts();
+      var al = list.filter(function (x) { return x.id === it.id; })[0];
+      if (!al) return renderBriefingModal(items, idx + 1);
+      var ap = S().getPropertyById(al.propertyId);
+      var isRush = it.type === 'rush';
+      return '<div class="overlay modal-overlay" data-action="close-overlay"><div class="modal modal-sm"><div class="modal-header"><div><span class="topbar-kicker">' + counter + ' • Housekeeping</span><h3>' + (isRush ? 'Rush Room Ready: ' : 'Room Clean: ') + 'Room ' + esc(al.room) + '</h3></div><button type="button" class="btn btn-icon btn-ghost" data-action="close-modal">' + icon('x', 18) + '</button></div><div class="modal-body"><div class="badge-row" style="margin-bottom:12px;">' + (ap ? '<span class="badge badge-prop" style="background:' + esc(ap.color) + '">' + esc(ap.name) + '</span>' : '') + '<span class="badge badge-status-resolved">' + (isRush ? 'Rush Ready' : 'Clean') + '</span></div><div class="detail-body-text">Room <strong>' + esc(al.room) + '</strong> was marked Clean by ' + esc(al.markedBy) + ' at ' + esc(fmtTime(al.createdAt)) + '.</div></div><div class="modal-footer"><span></span><button type="button" class="btn btn-primary" data-action="briefing-next" data-type="' + esc(it.type) + '" data-id="' + esc(al.id) + '">Acknowledge &amp; ' + nextLbl + '</button></div></div></div>';
+    }
+    var l = S().getLogById(it.id);
+    if (!l) return renderBriefingModal(items, idx + 1);
     var p = S().getPropertyById(l.propertyId);
-    return '<div class="overlay modal-overlay" data-action="close-overlay"><div class="modal"><div class="modal-header"><div><span class="topbar-kicker">Catch-Up Review • ' + (idx + 1) + ' of ' + ids.length + '</span><h3>' + esc(l.title) + '</h3></div><button type="button" class="btn btn-icon btn-ghost" data-action="close-modal">' + icon('x', 18) + '</button></div><div class="modal-body"><div class="badge-row" style="margin-bottom:12px;">' + (p ? '<span class="badge badge-prop" style="background:' + esc(p.color) + '">' + esc(p.name) + '</span>' : '') + sevBadge(l.severity) + (l.room ? '<span class="badge badge-room">Room ' + esc(l.room) + '</span>' : '') + '</div><div class="detail-body-text">' + esc(l.body) + '</div></div><div class="modal-footer"><button type="button" class="btn btn-sm" data-action="briefing-open-full" data-id="' + esc(l.id) + '">Open Full Thread</button><button type="button" class="btn btn-primary" data-action="briefing-next" data-id="' + esc(l.id) + '">Acknowledge &amp; ' + (idx + 1 < ids.length ? 'Next' : 'Finish') + '</button></div></div></div>';
+    return '<div class="overlay modal-overlay" data-action="close-overlay"><div class="modal"><div class="modal-header"><div><span class="topbar-kicker">' + counter + ' • Shift Note</span><h3>' + esc(l.title) + '</h3></div><button type="button" class="btn btn-icon btn-ghost" data-action="close-modal">' + icon('x', 18) + '</button></div><div class="modal-body"><div class="badge-row" style="margin-bottom:12px;">' + (p ? '<span class="badge badge-prop" style="background:' + esc(p.color) + '">' + esc(p.name) + '</span>' : '') + sevBadge(l.severity) + (l.room ? '<span class="badge badge-room">Room ' + esc(l.room) + '</span>' : '') + '</div><div class="detail-body-text">' + esc(l.body) + '</div></div><div class="modal-footer"><button type="button" class="btn btn-sm" data-action="briefing-open-full" data-id="' + esc(l.id) + '">Open Full Thread</button><button type="button" class="btn btn-primary" data-action="briefing-next" data-type="log" data-id="' + esc(l.id) + '">Acknowledge &amp; ' + nextLbl + '</button></div></div></div>';
+  }
+
+  function renderPatchNotesModal(selectedVer) {
+    var notes = D().patchNotes || [];
+    var sel = notes.filter(function (n) { return n.version === selectedVer; })[0] || notes[0];
+    if (!sel) return '';
+    var listHtml = notes.map(function (n) {
+      return '<button type="button" class="patch-item' + (n.version === sel.version ? ' active' : '') + '" data-action="select-patch" data-ver="' + esc(n.version) + '">' +
+        '<div style="display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:3px;"><strong class="patch-ver">v' + esc(n.version) + '</strong><span class="badge ' + (n.badge === 'Latest' ? 'badge-unread' : 'badge-cat') + '" style="font-size:9.5px;padding:1px 6px;">' + esc(n.badge) + '</span></div>' +
+        '<span class="patch-item-title">' + esc(n.title) + '</span>' +
+      '</button>';
+    }).join('');
+    var bullets = (sel.changes || []).map(function (ch) { return '<li>' + esc(ch) + '</li>'; }).join('');
+    return '<div class="overlay modal-overlay" data-action="close-overlay"><div class="modal modal-lg" role="dialog" aria-modal="true"><div class="modal-header"><div><span class="topbar-kicker">ShiftFeed Changelog</span><h3>Patch Notes &amp; Version History</h3></div><button type="button" class="btn btn-icon btn-ghost" data-action="close-modal">' + icon('x', 18) + '</button></div><div class="modal-body"><div class="patch-layout"><div class="patch-list">' + listHtml + '</div><div class="patch-detail"><div class="badge-row" style="margin-bottom:8px;"><span class="badge badge-prop" style="background:#002D62;">Version ' + esc(sel.version) + '</span><span class="badge ' + (sel.badge === 'Latest' ? 'badge-status-resolved' : 'badge-cat') + '">' + esc(sel.badge) + '</span></div><h3 style="font-size:19px;margin-bottom:6px;">' + esc(sel.title) + '</h3><p style="font-size:13.5px;color:var(--text-secondary);margin-bottom:14px;line-height:1.55;">' + esc(sel.summary) + '</p><div class="detail-block-title">What Changed</div><ul class="patch-bullets">' + bullets + '</ul></div></div></div><div class="modal-footer"><span style="font-size:12px;color:var(--muted);">Full history from original v1.0 through v3.1</span><button type="button" class="btn btn-primary btn-sm" data-action="close-modal">Close</button></div></div></div>';
   }
 
   function renderSwitchUserModal(err) {
@@ -895,7 +1032,7 @@
     renderLogFormModal: renderLogFormModal, renderShiftAssignModal: renderShiftAssignModal, renderWorkOrderModal: renderWorkOrderModal,
     renderAddRoomModal: renderAddRoomModal, renderEditRoomModal: renderEditRoomModal, renderSupplyRequestModal: renderSupplyRequestModal, renderDnrModal: renderDnrModal,
     renderCoachingFormModal: renderCoachingFormModal, renderCoachingTemplatesModal: renderCoachingTemplatesModal,
-    renderBriefingModal: renderBriefingModal, renderSwitchUserModal: renderSwitchUserModal, renderPropertyFormModal: renderPropertyFormModal,
+    renderBriefingModal: renderBriefingModal, renderPatchNotesModal: renderPatchNotesModal, renderSwitchUserModal: renderSwitchUserModal, renderPropertyFormModal: renderPropertyFormModal,
     renderUserFormModal: renderUserFormModal, renderLightbox: renderLightbox,
     renderPrintReport: renderPrintReport, renderPrintSchedule: renderPrintSchedule, renderPrintHousekeeping: renderPrintHousekeeping
   };
